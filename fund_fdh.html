@@ -3206,5 +3206,150 @@
         </div>
     </div>
 
+
+<!-- ตรวจสอบรายคน: รวมทุกแฟ้มเป็นตารางเดียว 1 แถว = 1 คน (แทนการตรวจแยกตามเมนูด้านซ้าย) -->
+<script src="script_fund_person.js"></script>
+<script>
+    PersonCheck.init({
+        idFields: ['seq', 'vn', 'an'],
+        // แฟ้มฝั่งผู้ป่วยในคีย์ด้วย AN ต้องจับคู่กลับเป็น VN ของวิสิตเดียวกัน ไม่งั้นแยกเป็นคนละแถว
+        linkEndpoint: '/api/get-vn-an-link',
+        idLabel: 'VN/AN',
+        files: [
+            { key: 'ins', label: 'INS', code: 'สิทธิการรักษา', endpoint: '/api/get-fdh-ins' },
+            { key: 'pat', label: 'PAT', code: 'ข้อมูลผู้ป่วย', endpoint: '/api/get-fdh-pat' },
+            { key: 'opd', label: 'OPD', code: 'ผู้ป่วยนอก', endpoint: '/api/get-fdh-opd' },
+            { key: 'orf', label: 'ORF', code: 'ส่งต่อผู้ป่วยนอก', endpoint: '/api/get-fdh-orf' },
+            { key: 'odx', label: 'ODX', code: 'วินิจฉัยผู้ป่วยนอก', endpoint: '/api/get-fdh-odx' },
+            { key: 'oop', label: 'OOP', code: 'หัตถการผู้ป่วยนอก', endpoint: '/api/get-fdh-oop' },
+            { key: 'irf', label: 'IRF', code: 'ส่งต่อผู้ป่วยใน', endpoint: '/api/get-fdh-irf' },
+            { key: 'ipd', label: 'IPD', code: 'ผู้ป่วยใน', endpoint: '/api/get-fdh-ipd' },
+            { key: 'iop', label: 'IOP', code: 'หัตถการผู้ป่วยใน', endpoint: '/api/get-fdh-iop' },
+            { key: 'cht', label: 'CHT', code: 'ค่าใช้จ่ายรวม', endpoint: '/api/get-fdh-cht' },
+            { key: 'cha', label: 'CHA', code: 'รายการค่าใช้จ่าย', endpoint: '/api/get-fdh-cha' },
+            { key: 'idx', label: 'IDX', code: 'วินิจฉัยผู้ป่วยใน', endpoint: '/api/get-fdh-idx' },
+            { key: 'aer', label: 'AER', code: 'อุบัติเหตุฉุกเฉิน', endpoint: '/api/get-fdh-aer' },
+            { key: 'adp', label: 'ADP', code: 'บริการเพิ่มเติม', endpoint: '/api/get-fdh-adp' },
+            { key: 'lvd', label: 'LVD', code: 'ข้อมูลการคลอด', endpoint: '/api/get-fdh-lvd' },
+            { key: 'dru', label: 'DRU', code: 'ยาและเวชภัณฑ์', endpoint: '/api/get-fdh-dru' },
+            { key: 'labfu', label: 'LABFU', code: 'ผลแล็บติดตาม', endpoint: '/api/get-fdh-labfu' },
+            { key: 'phdb', label: 'PHDB', code: 'ข้อมูลสาธารณสุข', endpoint: '/api/get-fdh-phdb' }
+        ],
+        // กลุ่มสิทธิ และติ๊ก OPD/IPD ของหน้านี้ ต้องส่งไปกับทุกแฟ้ม
+        extraBody: function () {
+            var f = getOpdIpdFilter();
+            return { selectedGroups: getSelectedHipdataGroups(), includeOpd: f.includeOpd, includeIpd: f.includeIpd };
+        },
+        globals: (function () {
+            var g = {};
+            ['ins', 'pat', 'opd', 'orf', 'odx', 'oop', 'irf', 'ipd', 'iop', 'cht', 'cha', 'idx', 'aer', 'adp', 'lvd', 'dru', 'labfu', 'phdb'].forEach(function (k) { g[k] = function (v) { fdhData[k] = v; }; });
+            return g;
+        })(),
+        // ช่องที่แก้ได้จากตอนกางข้อมูล — ผูกกับตาราง/คอลัมน์จริงผ่าน whitelist ฝั่ง API
+        editors: {
+            ins: Object.assign({
+                HOSPMAIN: function (row, value) {
+                    return PersonCheck.post('/api/update-fdh-ins-hospital', {
+                        vn: PersonCheck.get(row, 'seq') || PersonCheck.get(row, 'an') || PersonCheck.get(row, 'vn'),
+                        pttype: PersonCheck.get(row, 'subtype'),
+                        hospmain: value,
+                        hospsub: PersonCheck.get(row, 'hospsub') || ''
+                    });
+                },
+                HOSPSUB: function (row, value) {
+                    return PersonCheck.post('/api/update-fdh-ins-hospital', {
+                        vn: PersonCheck.get(row, 'seq') || PersonCheck.get(row, 'an') || PersonCheck.get(row, 'vn'),
+                        pttype: PersonCheck.get(row, 'subtype'),
+                        hospmain: PersonCheck.get(row, 'hospmain') || '',
+                        hospsub: value
+                    });
+                }
+            },
+            PersonCheck.tableEditor('visit_pttype', { vn: 'seq' }, { PERMITNO: 'auth_code' }),
+            PersonCheck.tableEditor('patient', { hn: 'hn' }, { cid: 'cid' }),
+            PersonCheck.tableEditor('pttype', { pttype: 'subtype' }, { inscl: 'hipdata_code', subinscl: 'nhso_code' })),
+
+            pat: PersonCheck.tableEditor('patient', { hn: 'hn' }, {
+                chwpart: 'chwpart', amppart: 'amppart', birthday: 'birthday', sex: 'sex',
+                marrystatus: 'marrystatus', occupation: 'occupation', nationality: 'nationality',
+                cid: 'cid', pname: 'pname', fname: 'fname', lname: 'lname'
+            }),
+
+            opd: Object.assign(
+                PersonCheck.tableEditor('opdscreen', { vn: 'vn' }, {
+                    btemp: 'temperature', sbp: 'bps', dbp: 'bpd', pr: 'pulse', rr: 'rr', detail: 'cc'
+                }),
+                PersonCheck.tableEditor('ovst', { vn: 'vn' }, { typein: 'ovstist' }),
+                PersonCheck.tableEditor('spclty', { spclty: 'spclty_code' }, { clinic: 'provis_code' }),
+                PersonCheck.tableEditor('ovst_seq', { vn: 'vn' }, { optype: 'nhso_fee_schedule_list_text' }),
+                PersonCheck.tableEditor('visit_pttype', { vn: 'vn' }, { uuc: 'request_funds' }),
+                PersonCheck.tableEditor('er_regist', { vn: 'vn' }, { typeout: 'er_leave_status_id' })
+            ),
+
+
+            phdb: Object.assign(
+                PersonCheck.tableEditor('nondrugitems', { icode: 'icode' }, { income_phdb_code: 'income_phdb_code' }),
+                PersonCheck.tableEditor('pttype', { pttype: 'pttype' }, { hipdata_code: 'hipdata_code' }),
+                PersonCheck.tableEditor('opitemrece', { hos_guid: 'hos_guid' }, { qty: 'qty', unitprice: 'unitprice' })
+            ),
+
+            dru: Object.assign(
+                PersonCheck.tableEditor('drugitems', { icode: 'icode' }, {
+                    did: 'did', didstd: 'tmt_tp_code', unit: 'units'
+                }),
+                PersonCheck.tableEditor('opitemrece', { hos_guid: 'hos_guid' }, {
+                    amount: 'qty', drugprice: 'unitprice', drugcost: 'cost', use_status: 'paidst'
+                }),
+                PersonCheck.tableEditor('ovst_presc_ned', { vn: 'vn', icode: 'icode' }, { drugremark: 'presc_reason' })
+            ),
+
+            labfu: Object.assign(
+                PersonCheck.tableEditor('sys_lab_link', { lab_items_code: 'lab_items_code' }, { labtest: 'sys_lab_code_id' }),
+                PersonCheck.tableEditor('lab_order', { lab_order_number: 'lab_order_number', lab_items_code: 'lab_items_code' }, { labresult: 'lab_order_result' })
+            ),
+
+            odx: Object.assign(
+                PersonCheck.tableEditor('spclty', { spclty: 'spclty' }, { clinic: 'provis_code' }),
+                PersonCheck.tableEditor('doctor', { code: 'doctor_code' }, { drdx: 'licenseno' }),
+                PersonCheck.tableEditor('ovstdiag', { vn: 'vn', icd10: 'diag' }, { diag: 'icd10', diagtype: 'diagtype' })
+            ),
+
+            idx: Object.assign(
+                PersonCheck.tableEditor('doctor', { code: 'doctor_code' }, { licenceno: 'licenseno' }),
+                PersonCheck.tableEditor('iptdiag', { an: 'an', icd10: 'diag' }, { diag: 'icd10', diagtype: 'diagtype' })
+            ),
+
+            oop: Object.assign(
+                PersonCheck.tableEditor('spclty', { spclty: 'spclty_code' }, { clinic: 'provis_code' }),
+                PersonCheck.tableEditor('doctor', { code: 'doctor_code' }, { dropid: 'licenseno' }),
+                PersonCheck.tableEditor('doctor_operation', { vn: 'vn', icd9: 'oper' }, { oper: 'icd9' })
+            ),
+
+            iop: Object.assign(
+                PersonCheck.tableEditor('doctor', { code: 'doctor_code' }, { licenseno: 'licenseno' }),
+                PersonCheck.tableEditor('iptoprt', { an: 'an', icd9: 'oper' }, { timein: 'optime', timeout: 'endtime' })
+            ),
+
+            orf: PersonCheck.tableEditor('referout', { vn: 'vn' }, { referout_type: 'referout_type_id' }),
+
+            adp: Object.assign(
+                PersonCheck.tableEditor('nondrugitems', { icode: 'icode' }, { adp_code: 'nhso_adp_code' }),
+                PersonCheck.tableEditor('opitemrece', { hos_guid: 'hos_guid' }, { amount: 'qty', adp_price: 'unitprice' })
+            ),
+            ipd: Object.assign(PersonCheck.tableEditor('ipt', { an: 'an' }, {
+                dateadm: 'regdate', timeadm: 'regtime', datedsc: 'dchdate', timedsc: 'dchtime', adm_w: 'bw'
+            }), PersonCheck.tableEditor('visit_pttype', { vn: 'vn' }, { uuc: 'request_funds' }))
+        },
+        renderOverrides: ['renderFdhTable', 'renderFdhAllTable'],
+        // ปุ่มแก้ไขเดิมของแฟ้ม INS — แก้โรงพยาบาลหลัก/รอง
+        rowActions: function (fileKey, row) {
+            if (fileKey !== 'ins') return '';
+            var idx = (fdhData['ins'] || []).indexOf(row);
+            if (idx < 0) return '';
+            return '<button onclick="openEditHospModal(' + idx + ')" style="padding:6px 12px; background:linear-gradient(135deg,#42a5f5,#1565c0); color:white; border:none; border-radius:6px; cursor:pointer; font-size:12px; font-weight:600; white-space:nowrap;">✏️ แก้ไข</button>';
+        }
+    });
+</script>
+
 </body>
 </html>

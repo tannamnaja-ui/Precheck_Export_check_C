@@ -2849,5 +2849,31 @@
     </div>
 </div>
 
+
+<!-- ตรวจสอบรายคน: รวมทุกแฟ้มเป็นตารางเดียว 1 แถว = 1 คน (แทนการตรวจแยกตามเมนูด้านซ้าย) -->
+<script src="script_fund_person.js"></script>
+<script>
+    PersonCheck.init({
+        idFields: ['an', 'vn'],
+        idLabel: 'AN',
+        files: [
+            { key: 'ipadt',     label: 'IPADT',     code: 'ข้อมูลการรับไว้', endpoint: '/api/get-cipn-ipadt' },
+            { key: 'ipdx',      label: 'IPDX',      code: 'การวินิจฉัย',     endpoint: '/api/get-cipn-ipdx' },
+            { key: 'ipop',      label: 'IPOp',      code: 'หัตถการ',        endpoint: '/api/get-cipn-ipop' },
+            { key: 'invoices',  label: 'Invoices',  code: 'ใบแจ้งหนี้',      endpoint: '/api/get-cipn-invoices' },
+            { key: 'billitems', label: 'BillItems', code: 'รายการในบิล',    endpoint: '/api/get-cipn-billitems' }
+        ],
+        globals: {
+            ipadt:     function (v) { allIpadtData = v; },
+            ipdx:      function (v) { allIpdxData = v; },
+            ipop:      function (v) { allIpopData = v; },
+            invoices:  function (v) { allInvoicesData = v; },
+            billitems: function (v) { allBillitemsData = v; }
+        },
+        renderOverrides: ['renderIpadtTable', 'renderIpdxTable', 'renderIpopTable',
+                          'renderInvoicesTable', 'renderBillitemsTable']
+    });
+</script>
+
 </body>
 </html>

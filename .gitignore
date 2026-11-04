@@ -7,3 +7,11 @@ preex-token.json
 build_stage/
 preex-er-settings.json
 preex-dbconfig.json
+
+# ผลลัพธ์จากการบิ้ว installer (ก้อนใหญ่ ไม่ต้องเก็บใน repo)
+Precheck_Export_check_C-Setup-Full*.exe
+installer_build/
+# ค่าตั้งที่เครื่องปลายทางสร้างเอง
+preex-feeschedule-dept.json
+# ไฟล์ที่เบราว์เซอร์เซฟทิ้งไว้
+httplocalhost3002*.txt

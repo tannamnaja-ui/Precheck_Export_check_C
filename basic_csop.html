@@ -685,7 +685,7 @@ function renderDoctorTable() {
     const showErrorsOnly = document.getElementById('show-errors-menu').checked;
     const filtered = showErrorsOnly ? currentData.filter(r => DR_CHECK.some(k=>r[k]==='N')) : currentData;
     const contentArea = document.getElementById('content-area');
-    if (!currentData.length) return;
+    if (!currentData.length) { contentArea.innerHTML = `<div class="welcome-message"><h2>ไม่มีข้อมูล</h2><p>${(typeof MENUS !== 'undefined' && MENUS[window.currentMenu]) ? MENUS[window.currentMenu].label + ' — ' : ''}ไม่พบข้อมูลในฐานข้อมูล</p></div>`; return; }
     if (!filtered.length) { contentArea.innerHTML=`<div class="welcome-message"><h2>✅ ไม่พบรายการที่ต้องแก้ไข</h2><p>ข้อมูลทุกรายการครบถ้วน</p></div>`; return; }
 
     // Pagination: ถ้า showErrorsOnly → แสดงทั้งหมด, ปกติ → หน้าละ 100
@@ -1123,7 +1123,7 @@ function renderIncomeCatTable() {
     const showErrorsOnly = document.getElementById('show-errors-menu').checked;
     const filtered = showErrorsOnly ? currentData.filter(r => IC_CHECK.some(k=>r[k]==='N')) : currentData;
     const contentArea = document.getElementById('content-area');
-    if (!currentData.length) return;
+    if (!currentData.length) { contentArea.innerHTML = `<div class="welcome-message"><h2>ไม่มีข้อมูล</h2><p>${(typeof MENUS !== 'undefined' && MENUS[window.currentMenu]) ? MENUS[window.currentMenu].label + ' — ' : ''}ไม่พบข้อมูลในฐานข้อมูล</p></div>`; return; }
     if (!filtered.length) { contentArea.innerHTML=`<div class="welcome-message"><h2>✅ ไม่พบรายการที่ต้องแก้ไข</h2><p>ข้อมูลทุกรายการครบถ้วน</p></div>`; return; }
 
     const usePaging = true;
@@ -1324,7 +1324,7 @@ async function loadNondrugMenu(preservePage) {
 function renderNondrugTable() {
     const showErrorsOnly = document.getElementById('show-errors-menu').checked;
     const contentArea = document.getElementById('content-area');
-    if (!currentData.length) return;
+    if (!currentData.length) { contentArea.innerHTML = `<div class="welcome-message"><h2>ไม่มีข้อมูล</h2><p>${(typeof MENUS !== 'undefined' && MENUS[window.currentMenu]) ? MENUS[window.currentMenu].label + ' — ' : ''}ไม่พบข้อมูลในฐานข้อมูล</p></div>`; return; }
 
     // Build income filter dropdown
     const incomeMap = new Map();
@@ -1546,7 +1546,7 @@ function renderLabTable() {
     const showErrorsOnly = document.getElementById('show-errors-menu').checked;
     const filtered = showErrorsOnly ? currentData.filter(r=>LAB_CHECK.some(k=>r[k]==='N')) : currentData;
     const contentArea = document.getElementById('content-area');
-    if (!currentData.length) return;
+    if (!currentData.length) { contentArea.innerHTML = `<div class="welcome-message"><h2>ไม่มีข้อมูล</h2><p>${(typeof MENUS !== 'undefined' && MENUS[window.currentMenu]) ? MENUS[window.currentMenu].label + ' — ' : ''}ไม่พบข้อมูลในฐานข้อมูล</p></div>`; return; }
     if (!filtered.length) { contentArea.innerHTML=`<div class="welcome-message"><h2>✅ ไม่พบรายการที่ต้องแก้ไข</h2><p>ข้อมูลทุกรายการครบถ้วน</p></div>`; return; }
 
     const usePaging = true;
@@ -1672,7 +1672,7 @@ function renderBloodbankTable() {
     const showErrorsOnly = document.getElementById('show-errors-menu').checked;
     const filtered = showErrorsOnly ? currentData.filter(r=>BB_CHECK.some(k=>r[k]==='N')) : currentData;
     const contentArea = document.getElementById('content-area');
-    if (!currentData.length) return;
+    if (!currentData.length) { contentArea.innerHTML = `<div class="welcome-message"><h2>ไม่มีข้อมูล</h2><p>${(typeof MENUS !== 'undefined' && MENUS[window.currentMenu]) ? MENUS[window.currentMenu].label + ' — ' : ''}ไม่พบข้อมูลในฐานข้อมูล</p></div>`; return; }
     if (!filtered.length) { contentArea.innerHTML=`<div class="welcome-message"><h2>✅ ไม่พบรายการที่ต้องแก้ไข</h2><p>ข้อมูลทุกรายการครบถ้วน</p></div>`; return; }
 
     const usePaging = true;
@@ -1808,7 +1808,7 @@ function renderXrayTable() {
     const showErrorsOnly = document.getElementById('show-errors-menu').checked;
     const filtered = showErrorsOnly ? currentData.filter(r=>XRAY_CHECK.some(k=>r[k]==='N')) : currentData;
     const contentArea = document.getElementById('content-area');
-    if (!currentData.length) return;
+    if (!currentData.length) { contentArea.innerHTML = `<div class="welcome-message"><h2>ไม่มีข้อมูล</h2><p>${(typeof MENUS !== 'undefined' && MENUS[window.currentMenu]) ? MENUS[window.currentMenu].label + ' — ' : ''}ไม่พบข้อมูลในฐานข้อมูล</p></div>`; return; }
     if (!filtered.length) { contentArea.innerHTML=`<div class="welcome-message"><h2>✅ ไม่พบรายการที่ต้องแก้ไข</h2><p>ข้อมูลทุกรายการครบถ้วน</p></div>`; return; }
 
     const usePaging = true;
@@ -1974,7 +1974,7 @@ function renderDrugTable() {
     const showErrorsOnly = document.getElementById('show-errors-menu').checked;
     const filtered = showErrorsOnly ? currentData.filter(r=>DRUG_CHECK.some(k=>r[k]==='N')) : currentData;
     const contentArea = document.getElementById('content-area');
-    if (!currentData.length) return;
+    if (!currentData.length) { contentArea.innerHTML = `<div class="welcome-message"><h2>ไม่มีข้อมูล</h2><p>${(typeof MENUS !== 'undefined' && MENUS[window.currentMenu]) ? MENUS[window.currentMenu].label + ' — ' : ''}ไม่พบข้อมูลในฐานข้อมูล</p></div>`; return; }
     if (!filtered.length) { contentArea.innerHTML=`<div class="welcome-message"><h2>✅ ไม่พบรายการที่ต้องแก้ไข</h2><p>ข้อมูลทุกรายการครบถ้วน</p></div>`; return; }
 
     const usePaging = true;
@@ -2092,7 +2092,7 @@ function renderIcd10tmTable() {
     const showErrorsOnly = document.getElementById('show-errors-menu').checked;
     const filtered = showErrorsOnly ? currentData.filter(r=>ICD_CHECK.some(k=>r[k]==='N')) : currentData;
     const contentArea = document.getElementById('content-area');
-    if (!currentData.length) return;
+    if (!currentData.length) { contentArea.innerHTML = `<div class="welcome-message"><h2>ไม่มีข้อมูล</h2><p>${(typeof MENUS !== 'undefined' && MENUS[window.currentMenu]) ? MENUS[window.currentMenu].label + ' — ' : ''}ไม่พบข้อมูลในฐานข้อมูล</p></div>`; return; }
     if (!filtered.length) { contentArea.innerHTML=`<div class="welcome-message"><h2>✅ ไม่พบรายการที่ต้องแก้ไข</h2><p>ข้อมูลทุกรายการครบถ้วน</p></div>`; return; }
 
     const usePaging = true;
@@ -2598,7 +2598,7 @@ function renderPttypeTable() {
     const showErrorsOnly = document.getElementById('show-errors-menu').checked;
     const filtered = showErrorsOnly ? currentData.filter(r => PT_CHECK.some(k=>r[k]==='N')) : currentData;
     const contentArea = document.getElementById('content-area');
-    if (!currentData.length) return;
+    if (!currentData.length) { contentArea.innerHTML = `<div class="welcome-message"><h2>ไม่มีข้อมูล</h2><p>${(typeof MENUS !== 'undefined' && MENUS[window.currentMenu]) ? MENUS[window.currentMenu].label + ' — ' : ''}ไม่พบข้อมูลในฐานข้อมูล</p></div>`; return; }
     if (!filtered.length) { contentArea.innerHTML=`<div class="welcome-message"><h2>✅ ไม่พบรายการที่ต้องแก้ไข</h2><p>ข้อมูลทุกรายการครบถ้วน</p></div>`; return; }
 
     const usePaging = true;

@@ -2471,5 +2471,72 @@
     </div>
 </div>
 
+
+<!-- ตรวจสอบรายคน: รวมทุกแฟ้มเป็นตารางเดียว 1 แถว = 1 คน (แทนการตรวจแยกตามเมนูด้านซ้าย) -->
+<script src="script_fund_person.js"></script>
+<script>
+    PersonCheck.init({
+        idFields: ['vn'],
+        idLabel: 'VN',
+        files: [
+            { key: 'billtran',      label: 'Billtran',      code: 'บิลทั่วไป',       endpoint: '/api/get-ssop-billtran' },
+            { key: 'billitems',     label: 'BillItems',     code: 'รายการในบิล',     endpoint: '/api/get-billitems' },
+            { key: 'dispensing',    label: 'Dispensing',    code: 'จ่ายยา',          endpoint: '/api/get-ssop-dispensing' },
+            { key: 'dispenseditem', label: 'DispensedItem', code: 'รายการยาที่จ่าย',  endpoint: '/api/get-ssop-dispenseditem' },
+            { key: 'opdx',          label: 'OPDx',          code: 'การวินิจฉัย',      endpoint: '/api/get-opdx' },
+            { key: 'opservice',     label: 'OPService',     code: 'บริการผู้ป่วยนอก', endpoint: '/api/get-opservice' }
+        ],
+        globals: {
+            billtran:      function (v) { allBilltranData = v; },
+            billitems:     function (v) { allBillitemsData = v; },
+            dispensing:    function (v) { allDispensingData = v; },
+            dispenseditem: function (v) { allDispenseditemData = v; },
+            opdx:          function (v) { allOpdxData = v; },
+            opservice:     function (v) { allOpserviceData = v; }
+        },
+        // ช่องที่แก้ได้จากตอนกางข้อมูล — ใช้ช่องทางบันทึกเดิมของระบบ
+        editors: {
+            billtran: {
+                hmain: function (row, value) {
+                    return PersonCheck.post('/api/update-ssop-billtran-hmain', { vn: row.vn, hmain: value });
+                }
+            },
+            // stdcode ของ OPService เก็บกลับที่ nondrugitems.billcode
+            opservice: PersonCheck.tableEditor('nondrugitems', { icode: 'icode' }, { stdcode: 'billcode', lccode: 'billcode' }),
+            billitems: {
+                // ตรงกับสูตรในคิวรี: income = 03 อ่านจาก drugitems นอกนั้นอ่านจาก nondrugitems
+                stdcode: function (row, value) {
+                    if (row.income === undefined) return Promise.reject(new Error('ข้อมูลชุดนี้ไม่มีคอลัมน์ income — กดค้นหาใหม่อีกครั้ง'));
+                    var isDrug = ['03', '04', '17'].indexOf(String(row.income)) >= 0;
+                    return PersonCheck.updateMaster(isDrug ? 'drugitems' : 'nondrugitems', 'icode', row.icode,
+                                                    isDrug ? 'sks_drug_code' : 'billcode', value);
+                },
+                claimup: function (row, value) {
+                    if (row.income === undefined) return Promise.reject(new Error('ข้อมูลชุดนี้ไม่มีคอลัมน์ income — กดค้นหาใหม่อีกครั้ง'));
+                    var isDrug = ['03', '04', '17'].indexOf(String(row.income)) >= 0;
+                    return PersonCheck.updateMaster(isDrug ? 'drugitems' : 'nondrugitems', 'icode', row.icode,
+                                                    isDrug ? 'sks_price' : 'sks_coverage_price', value);
+                }
+            }
+        },
+        renderOverrides: ['renderBilltranTable', 'renderBillitemsTable', 'renderDispensingTable',
+                          'renderDispenseditemTable', 'renderOpdxTable', 'renderOpserviceTable'],
+        // ปุ่มแก้ไขเดิมของแฟ้ม Billtran — ออกใบแจ้งหนี้ และแก้รหัสโรงพยาบาลหลัก
+        rowActions: function (fileKey, row) {
+            if (fileKey !== 'billtran') return '';
+            var html = '';
+            if (String(row.check_invno).toUpperCase() === 'N' && row.vn) {
+                html += '<button onclick="issueInvoice(\'' + row.vn + '\')" style="padding:4px 10px;background:linear-gradient(135deg,#e65100,#ff6d00);color:white;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;margin-right:6px;">📄 ออกใบแจ้งหนี้</button>';
+            }
+            if (row.debt_id) {
+                var v = (row.hmain === null || row.hmain === undefined) ? '' : String(row.hmain).replace(/"/g, '&quot;');
+                html += '<input id="bt-edit-hmain-' + row.debt_id + '" value="' + v + '" placeholder="hmain" style="padding:4px 8px;border:2px solid #1565c0;border-radius:5px;font-size:12px;width:110px;">' +
+                        '<button onclick="saveBilltranHmain(\'' + row.debt_id + '\',\'' + (row.vn || '') + '\')" style="padding:4px 10px;background:linear-gradient(135deg,#2e7d32,#43a047);color:white;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;margin-left:4px;">💾</button>';
+            }
+            return html;
+        }
+    });
+</script>
+
 </body>
 </html>

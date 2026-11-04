@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <script src="api_guard.js"></script>
+    <script src="xlsx.bundle.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ตรวจสอบป้องกันการติด C - ข้าราชการผู้ป่วยนอก (CSOP)</title>
     <link rel="stylesheet" href="styles.css">
@@ -290,9 +291,23 @@
             <!-- Left Sidebar (20%) -->
             <div class="left-sidebar">
                 <div class="sidebar-title">📁 แฟ้มข้อมูล</div>
-                <div class="file-menu-item active">
-                    <div class="file-menu-item-title">ตรวจสอบทั้งหมด</div>
-                    <div class="file-menu-item-code">All Checks</div>
+                <div id="menu-list">
+                    <div class="file-menu-item active" data-name="all">
+                        <div class="file-menu-item-title">ตรวจสอบทั้งหมด</div>
+                        <div class="file-menu-item-code">All Checks</div>
+                    </div>
+                    <div class="file-menu-item" data-name="t84">
+                        <div class="file-menu-item-title">ป้องกัน T84</div>
+                        <div class="file-menu-item-code">ไม่มียา แต่มีค่าบริการ 50 บาท</div>
+                    </div>
+                    <div class="file-menu-item" data-name="t72">
+                        <div class="file-menu-item-title">ป้องกัน T72</div>
+                        <div class="file-menu-item-code">มีค่าบริการ 50 บาท คู่กับ billcode 21301</div>
+                    </div>
+                    <div class="file-menu-item" data-name="nodiag">
+                        <div class="file-menu-item-title">ป้องกัน S40 / T52</div>
+                        <div class="file-menu-item-code">ยังไม่มีผลวินิจฉัยโรคในวิสิต</div>
+                    </div>
                 </div>
             </div>
 
@@ -357,6 +372,921 @@
     <script>
         // Set check type
         window.checkType = 'csop';
+        window.currentMenu = 'all';
+
+        var T84_ABOUT = [
+            'ให้แสดงผู้ป่วยที่มารับบริการและไม่มียา ที่ income in (03,17) แต่มีรายการที่มี billcode in (55020,55021)',
+            'และมีปุ่มจัดการป้องกัน T84 เมื่อกดปุ่มให้เด้งป๊อปอัพหน้าขึ้นมา แล้วเลือกได้ว่าจะจัดการคนไหน',
+            'มีปุ่ม ลบค่าบริการ 50 บาท เมื่อลบ ให้ลบรายการ billcode in (55020,55021) ออกจาก opitemrece',
+            '---',
+            'หมายเหตุการทำงาน',
+            'ดึงเฉพาะวิสิตสิทธิข้าราชการ ที่ไม่มีรายการใน opitemrece หมวด income = 03 หรือ 17 (ถือว่าไม่มียา)',
+            'แต่ยังมีรายการค่าบริการที่ nondrugitems.billcode = 55020 หรือ 55021 ติดอยู่',
+            'ค่าบริการนี้เบิกได้เฉพาะวิสิตที่มีการจ่ายยา จึงเป็นเหตุให้ติด T84 ตอนส่งเบิก',
+            'ระบบตรวจซ้ำฝั่งเซิร์ฟเวอร์ก่อนลบทุกครั้ง วิสิตที่มียาแล้วจะข้ามไปและแจ้งเหตุผล',
+            '---',
+            'ข้อมูลที่ลบแล้วย้อนกลับเองไม่ได้ ตรวจรายชื่อให้ดีก่อนกดลบ'
+        ];
+
+        var T72_ABOUT = [
+            'ให้ select คนที่มี billcode in (55020,55021) และ billcode = 21301',
+            'และมีปุ่มจัดการป้องกัน T72 เมื่อกดปุ่มให้เด้งป๊อปอัพหน้าขึ้นมา แล้วเลือกได้ว่าจะจัดการคนไหน',
+            'มีปุ่ม ลบค่าบริการ 50 บาท เมื่อลบ ให้ลบรายการ billcode in (55020,55021) ออกจาก opitemrece',
+            '---',
+            'หมายเหตุการทำงาน',
+            'ดึงเฉพาะวิสิตสิทธิข้าราชการ ที่มีรายการค่าบริการ nondrugitems.billcode = 55020 หรือ 55021 (ค่าบริการ 50 บาท)',
+            'และในวิสิตเดียวกันมีรายการที่ billcode = 21301 อยู่ด้วย',
+            'ระบบตรวจซ้ำฝั่งเซิร์ฟเวอร์ก่อนลบทุกครั้ง วิสิตที่ไม่มี 21301 แล้วจะข้ามไปและแจ้งเหตุผล',
+            'ลบเฉพาะรายการ billcode 55020 / 55021 เท่านั้น รายการอื่นในวิสิตรวมถึง 21301 ไม่ถูกแตะ',
+            '---',
+            'ข้อมูลที่ลบแล้วย้อนกลับเองไม่ได้ ตรวจรายชื่อให้ดีก่อนกดลบ'
+        ];
+
+        var t84Sel = {};            // VN ที่ติ๊กไว้ใน popup
+        var t84Range = {};          // ช่วงวันที่ของผลค้นหา ไว้โหลดใหม่หลังลบ
+
+        function esc(v) {
+            return String(v === null || v === undefined ? '' : v)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function setStat(id, v) {
+            var el = document.getElementById(id);
+            if (el) el.textContent = (typeof v === 'number') ? v.toLocaleString() : v;
+        }
+
+        // ---------- คำอธิบายของแต่ละเมนู ----------
+        function menuAboutOf(menu) {
+            if (menu === 't84')    return { title: 'ℹ️ เงื่อนไขเมนูป้องกัน T84', lines: T84_ABOUT };
+            if (menu === 't72')    return { title: 'ℹ️ เงื่อนไขเมนูป้องกัน T72', lines: T72_ABOUT };
+            if (menu === 'nodiag') return { title: 'ℹ️ เงื่อนไขเมนูป้องกัน S40 / T52', lines: S40_ABOUT };
+            return null;
+        }
+
+        function menuTitleOf(menu) {
+            if (menu === 't84')    return '🧾 ป้องกัน T84';
+            if (menu === 't72')    return '🧾 ป้องกัน T72';
+            if (menu === 'nodiag') return '🩺 ป้องกัน S40 / T52';
+            return '';
+        }
+
+        window.openMenuAbout = function (menu) {
+            var a = menuAboutOf(menu || window.currentMenu);
+            if (!a) { alert('เมนูนี้ยังไม่มีคำอธิบาย'); return; }
+            showAboutBox(a.title, a.lines);
+        };
+
+        // แถบหัวเมนู: ชื่อเมนู + ปุ่ม About ใช้ได้ทุกสถานะของหน้า แม้ยังไม่มีข้อมูล
+        function menuHeaderBar(menu) {
+            menu = menu || window.currentMenu;
+            if (!menuAboutOf(menu)) return '';
+            return '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">' +
+                     '<div style="font-size:16px;font-weight:700;color:#1565c0;">' + esc(menuTitleOf(menu)) + '</div>' +
+                     '<button onclick="openMenuAbout()" style="padding:7px 16px; background:#e3f2fd; color:#1565c0;' +
+                     ' border:1px solid #90caf9; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;">' +
+                     'ℹ️ About</button>' +
+                   '</div>';
+        }
+
+        function showMenuMessage(title, detail) {
+            document.getElementById('content-area').innerHTML =
+                menuHeaderBar() +
+                '<div class="welcome-message"><h2>' + esc(title) + '</h2>' +
+                '<p>' + esc(detail || '') + '</p></div>';
+        }
+
+        function showAboutBox(title, lines) {
+            var ov = document.createElement('div');
+            ov.style.cssText = 'position:fixed; inset:0; background:rgba(38,50,56,.45); z-index:9998;' +
+                               'display:flex; align-items:center; justify-content:center; padding:20px;';
+            ov.innerHTML =
+                '<div style="background:white; border-radius:14px; max-width:760px; width:100%; max-height:85vh; overflow-y:auto;' +
+                ' box-shadow:0 12px 40px rgba(38,50,56,.3);">' +
+                  '<div style="padding:16px 22px; border-bottom:1px solid #e3f2fd; background:#e3f2fd; border-radius:14px 14px 0 0;' +
+                  ' font-size:16px; font-weight:700; color:#1565c0;">' + esc(title) + '</div>' +
+                  '<div style="padding:20px 22px; font-size:13.5px; color:#455a64; line-height:1.9;">' +
+                    lines.map(function (t) {
+                        if (t === '---') return '<hr style="border:none; border-top:1px solid #eceff1; margin:12px 0;">';
+                        // บรรทัดเตือนเรื่องย้อนกลับไม่ได้ ให้เด่นกว่าบรรทัดอื่น
+                        if (t.indexOf('ย้อนกลับเองไม่ได้') !== -1)
+                            return '<div style="margin:10px 0 6px; padding:10px 14px; background:#ffebee;' +
+                                   ' border:1px solid #ffcdd2; border-radius:9px; font-size:18px; font-weight:700;' +
+                                   ' color:#c62828; line-height:1.6;">⚠️ ' + esc(t) + '</div>';
+                        return '<div style="margin-bottom:6px;">' + esc(t) + '</div>';
+                    }).join('') +
+                  '</div>' +
+                  '<div style="padding:14px 22px; border-top:1px solid #eceff1; text-align:right;">' +
+                    '<button id="t84-about-close" style="padding:9px 22px; background:#1565c0; color:white; border:none;' +
+                    ' border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">ปิด</button>' +
+                  '</div>' +
+                '</div>';
+            document.body.appendChild(ov);
+            var close = function () { document.body.removeChild(ov); };
+            ov.querySelector('#t84-about-close').onclick = close;
+            ov.onclick = function (e) { if (e.target === ov) close(); };
+        }
+
+        // ---------- สลับเมนู — มีวันที่อยู่แล้วก็ค้นให้เลย ----------
+        document.querySelectorAll('#menu-list .file-menu-item').forEach(function (item) {
+            item.addEventListener('click', function () {
+                document.querySelectorAll('#menu-list .file-menu-item').forEach(function (i) { i.classList.remove('active'); });
+                this.classList.add('active');
+                window.currentMenu = this.getAttribute('data-name');
+                if (typeof closeT84Manage === 'function') closeT84Manage();
+                if (typeof closeNoDiagManage === 'function') closeNoDiagManage();
+                ['stat-total', 'stat-correct', 'stat-needfix', 'stat-pending'].forEach(function (id) {
+                    var el = document.getElementById(id);
+                    if (el) el.textContent = '-';
+                });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+
+                var df = (document.getElementById('dateFrom') || {}).value;
+                var dt = (document.getElementById('dateTo') || {}).value;
+                if (df && dt) { searchData(); return; }
+                showMenuMessage('เลือกช่วงวันที่', 'กรุณาเลือกช่วงวันที่แล้วคลิก "🔍 ค้นหา" เพื่อแสดงข้อมูล');
+            });
+        });
+
+        // เมนูของหน้านี้ที่เมนู "ตรวจสอบทั้งหมด" จะไปดึงมารวมกัน
+        var ALL_MENUS = [
+            {
+                name: 't84', label: 'ป้องกัน T84',
+                api: '/api/get-csop-t84',
+                detail: function (r) {
+                    return 'ต้องลบค่าบริการ ' + r['จำนวนรายการที่ต้องลบ'] + ' รายการ · ' +
+                           Number(r['ยอดเงินที่ต้องลบ'] || 0).toLocaleString() + ' บาท (ไม่มียา)';
+                }
+            },
+            {
+                name: 't72', label: 'ป้องกัน T72',
+                api: '/api/get-csop-t72',
+                detail: function (r) {
+                    return 'ต้องลบค่าบริการ ' + r['จำนวนรายการที่ต้องลบ'] + ' รายการ · ' +
+                           Number(r['ยอดเงินที่ต้องลบ'] || 0).toLocaleString() + ' บาท (มี billcode 21301)';
+                }
+            },
+            {
+                name: 'nodiag', label: 'ป้องกัน S40 / T52',
+                api: '/api/get-ssop-nodiag', body: { hipdata_code: 'OFC' },
+                detail: function (r) {
+                    return r['สถานะ'] === 'มีวินิจฉัยเดิมให้อัพเดท'
+                        ? 'ยกวินิจฉัยเดิม ' + r['วินิจฉัยเดิม'] + ' มาอัพเดทได้'
+                        : 'ไม่พบวินิจฉัยเดิม ต้องให้เวชสถิติลงข้อมูลเอง';
+                }
+            }
+        ];
+
+        // ======================= ตรวจสอบทั้งหมด =======================
+        // ยิงทุกเมนูในหน้านี้แล้วรวมผลเป็นตารางเดียว เพิ่มคอลัมน์บอกเมนูที่ต้องไปแก้
+        // (ของเดิมเป็นข้อมูลสุ่ม ไม่ได้ต่อฐานข้อมูลจริง)
+        async function searchAllMenus(dateFrom, dateTo) {
+            var cfg = JSON.parse(localStorage.getItem('dbConnection') || 'null');
+            if (!cfg) { alert('⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล'); return; }
+
+            var area = document.getElementById('content-area');
+            area.innerHTML = '<div class="welcome-message"><h2>⏳ กำลังตรวจสอบทุกเมนู...</h2>' +
+                             '<p>กรุณารอสักครู่</p></div>';
+
+            var base = {
+                host: cfg.host, port: cfg.port, database: cfg.database,
+                user: cfg.user, password: cfg.password, type: cfg.type,
+                dateFrom: dateFrom, dateTo: dateTo
+            };
+
+            var rows = [], errs = [];
+            for (var i = 0; i < ALL_MENUS.length; i++) {
+                var m = ALL_MENUS[i];
+                try {
+                    var res = await fetch(window.location.origin + m.api, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(Object.assign({}, base, m.body || {}))
+                    });
+                    var r = await res.json();
+                    if (!r.success) { errs.push(m.label + ': ' + r.error); continue; }
+                    (r.data || []).forEach(function (row) {
+                        rows.push({
+                            menu: m.name,
+                            label: m.label,
+                            'วันที่รับบริการ': row['วันที่รับบริการ'],
+                            'HN': row['HN'],
+                            'VN': row['VN'],
+                            'ชื่อ-นามสกุล': row['ชื่อ-นามสกุล'],
+                            'สิ่งที่ต้องแก้': m.detail(row)
+                        });
+                    });
+                } catch (e) {
+                    errs.push(m.label + ': ' + e.message);
+                }
+            }
+
+            // เรียงตามวันที่แล้วตาม VN คนเดียวกันที่ติดหลายเมนูจะอยู่ติดกัน
+            rows.sort(function (a, b) {
+                var k1 = String(a['วันที่รับบริการ']) + String(a['VN']);
+                var k2 = String(b['วันที่รับบริการ']) + String(b['VN']);
+                return k1 < k2 ? -1 : (k1 > k2 ? 1 : 0);
+            });
+
+            window._allRows = rows;
+            setStat('stat-total', rows.length);
+            setStat('stat-correct', 0);
+            setStat('stat-needfix', rows.length);
+
+            renderAllMenus(dateFrom, dateTo, errs);
+        }
+
+        function goMenu(name) {
+            var el = [...document.querySelectorAll('#menu-list .file-menu-item')]
+                .find(function (i) { return i.getAttribute('data-name') === name; });
+            if (el) el.click();
+        }
+
+        function renderAllMenus(dateFrom, dateTo, errs) {
+            var rows = window._allRows || [];
+            var area = document.getElementById('content-area');
+            var e2 = esc;
+
+            // นับจำนวนที่ต้องแก้แยกตามเมนู ไว้โชว์เป็นสรุปด้านบน
+            var byMenu = {};
+            rows.forEach(function (r) { byMenu[r.label] = (byMenu[r.label] || 0) + 1; });
+
+            var head =
+                '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">' +
+                  '<div style="font-size:16px;font-weight:700;color:#1565c0;">📊 รายการตรวจสอบป้องกันการติด C (' +
+                  rows.length.toLocaleString() + ' รายการ) ' +
+                  '<span style="font-size:13px;color:#546e7a;">' + e2(dateFrom || '') + ' ถึง ' + e2(dateTo || '') + '</span></div>' +
+                '</div>' +
+                '<div style="background:linear-gradient(135deg,#fff3e0,#ffe0b2); padding:10px 14px; border-radius:9px;' +
+                ' margin-bottom:10px; border-left:4px solid #ff9800; font-size:12.5px; line-height:1.6;">' +
+                  '<b>⚠️ คำเตือน:</b> กรุณาตรวจสอบรายการที่มีความเสี่ยงก่อนการส่งออกข้อมูล' +
+                  (Object.keys(byMenu).length
+                      ? '<br>' + ALL_MENUS.filter(function (m) { return byMenu[m.label]; }).map(function (m) {
+                            return e2(m.label) + ' <b>' + byMenu[m.label] + '</b> รายการ';
+                        }).join(' &nbsp;·&nbsp; ')
+                      : '') +
+                '</div>' +
+                (errs && errs.length
+                    ? '<div style="background:#ffebee; border:1px solid #ffcdd2; border-radius:9px; padding:10px 14px;' +
+                      ' margin-bottom:10px; font-size:12.5px; color:#c62828;">เรียกข้อมูลบางเมนูไม่สำเร็จ: ' +
+                      e2(errs.join(' · ')) + '</div>'
+                    : '');
+
+            if (!rows.length) {
+                area.innerHTML = head +
+                    '<div class="welcome-message"><h2>✅ ไม่พบรายการที่ต้องแก้ไข</h2>' +
+                    '<p>ทุกเมนูในหน้านี้ไม่พบรายการที่ต้องแก้ไขในช่วงวันที่นี้</p></div>';
+                return;
+            }
+
+            var cols = ['วันที่รับบริการ', 'HN', 'VN', 'ชื่อ-นามสกุล', 'สิ่งที่ต้องแก้'];
+            var html = head +
+                '<div style="overflow-x:auto;">' +
+                '<table style="width:100%;border-collapse:collapse;font-size:14px;">' +
+                '<thead><tr style="background:linear-gradient(135deg,#42a5f5,#2196f3);color:white;">' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;">ลำดับ</th>' +
+                  cols.map(function (c) {
+                      return '<th style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;">' + e2(c) + '</th>';
+                  }).join('') +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;background:#1565c0;">' +
+                  'เมนูที่ต้องไปตรวจสอบ</th>' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;"></th>' +
+                '</tr></thead><tbody>';
+
+            rows.forEach(function (row, idx) {
+                var bg = idx % 2 === 0 ? '#f5f9ff' : 'white';
+                html += '<tr style="background:' + bg + ';">' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' + (idx + 1) + '</td>';
+                cols.forEach(function (c) {
+                    html += '<td style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;">' + e2(row[c]) + '</td>';
+                });
+                html += '<td style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;' +
+                        'color:#1565c0;font-weight:700;">' + e2(row.label) + '</td>' +
+                        '<td style="padding:6px;border:1px solid #e3f2fd;text-align:center;">' +
+                        '<button onclick="goMenu(' + String.fromCharCode(39) + e2(row.menu) + String.fromCharCode(39) + ')"' +
+                        ' style="padding:5px 12px; background:#e3f2fd; color:#1565c0; border:1px solid #90caf9;' +
+                        ' border-radius:7px; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;">' +
+                        'ไปที่เมนู →</button></td>' +
+                        '</tr>';
+            });
+
+            html += '</tbody></table></div>';
+            area.innerHTML = html;
+        }
+
+        // ครอบ searchData เดิมไว้ แล้วส่งต่อให้ฟังก์ชันของแต่ละเมนู
+        (function () {
+            window.searchData = function () {
+                var dateFrom = document.getElementById('dateFrom').value;
+                var dateTo   = document.getElementById('dateTo').value;
+                if (!dateFrom || !dateTo) { alert('กรุณาเลือกวันที่เริ่มต้นและวันที่สิ้นสุด'); return; }
+                if (window.currentMenu === 't84')    return searchT84(dateFrom, dateTo);
+                if (window.currentMenu === 't72')    return searchT84(dateFrom, dateTo, 't72');
+                if (window.currentMenu === 'nodiag') return searchNoDiag(dateFrom, dateTo);
+                return searchAllMenus(dateFrom, dateTo);
+            };
+        })();
+
+        // ========================== ป้องกัน S40 / T52 ==========================
+        // วิสิตที่ยังไม่มีผลวินิจฉัยโรค (ไม่มีแถวใน ovstdiag ที่ icd10 ขึ้นต้นด้วยตัวอักษร)
+        // ระบบไปหาวินิจฉัยหลักครั้งสุดท้ายที่คนไข้เคยมารับบริการมาให้เลือกอัพเดท
+        // ใช้ endpoint ร่วมกับเมนู S40 ของหน้า SSOP ต่างกันที่ hipdata_code
+        var S40_HIPDATA = 'OFC';    // หน้านี้เป็นสิทธิข้าราชการ
+        var s40Sel = {};
+        var s40Range = {};
+
+        var S40_ABOUT = [
+            'ผู้รับบริการไม่มีการวินิจฉัยโรค จะนำโรคเดิมมาให้อัพเดท ตรวจสอบได้ว่าจะอัพเดทหรือไม่ หรือจะ export ให้เวชสถิติลงข้อมูลให้',
+            '---',
+            'หน้าทะเบียนดึงวิสิตสิทธิข้าราชการที่ยังไม่มีผลวินิจฉัยโรค คือไม่มีแถวใน ovstdiag ที่ icd10 ขึ้นต้นด้วยตัวอักษรเลย',
+            '(แถวที่เป็นตัวเลขล้วนคือ ICD9 ไม่นับว่าเป็นวินิจฉัยโรค)',
+            'คอลัมน์ "วินิจฉัยเดิม" คือวินิจฉัยหลัก (diagtype = 1) ครั้งสุดท้ายที่คนไข้รายนั้นเคยมารับบริการก่อนหน้าวิสิตนี้',
+            '---',
+            'กดปุ่มจัดการข้อมูลป้องกัน S40 / T52 เพื่อเปิดหน้าต่างเลือกว่าจะอัพเดทวิสิตไหนบ้าง',
+            'เมื่อกดอัพเดท ระบบจะ insert วินิจฉัยเดิมนั้นลง ovstdiag ของวิสิตที่เลือก โดยลงเป็น diagtype = 1',
+            'ระบบตรวจซ้ำฝั่งเซิร์ฟเวอร์ก่อนเขียนทุกครั้ง วิสิตที่มีวินิจฉัยแล้วจะข้ามไป',
+            'วิสิตที่ขึ้นว่า "ไม่พบวินิจฉัยเดิม" ระบบอัพเดทให้ไม่ได้ ต้องให้เวชสถิติลงข้อมูลเอง — ใช้ปุ่ม Export Excel ส่งรายชื่อให้',
+            '---',
+            'ข้อมูลที่เขียนแล้วย้อนกลับเองไม่ได้ ตรวจรายชื่อให้ดีก่อนกดอัพเดท'
+        ];
+
+        async function searchNoDiag(dateFrom, dateTo) {
+            var cfg = JSON.parse(localStorage.getItem('dbConnection') || 'null');
+            if (!cfg) { alert('⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล'); return; }
+
+            showMenuMessage('⏳ กำลังตรวจสอบ...', 'กรุณารอสักครู่');
+            try {
+                var res = await fetch(window.location.origin + '/api/get-ssop-nodiag', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        host: cfg.host, port: cfg.port, database: cfg.database,
+                        user: cfg.user, password: cfg.password, type: cfg.type,
+                        dateFrom: dateFrom, dateTo: dateTo, hipdata_code: S40_HIPDATA
+                    })
+                });
+                var r = await res.json();
+                if (!r.success) { showMenuMessage('❌ เกิดข้อผิดพลาด', r.error); return; }
+
+                setStat('stat-total', r.count);
+                setStat('stat-correct', 0);
+                setStat('stat-needfix', r.count);
+
+                window._nodiagData = r.data;
+                s40Range = { from: dateFrom, to: dateTo };
+                renderNoDiag(dateFrom, dateTo);
+            } catch (err) {
+                showMenuMessage('❌ เชื่อมต่อ API ไม่ได้', err.message);
+            }
+        }
+
+        function renderNoDiag(dateFrom, dateTo) {
+            var data = window._nodiagData || [];
+            var area = document.getElementById('content-area');
+
+            if (!data.length) {
+                showMenuMessage('✅ ไม่พบรายการที่ต้องแก้ไข',
+                    'ทุกวิสิตสิทธิข้าราชการในช่วงวันที่นี้ มีผลวินิจฉัยโรคครบแล้ว');
+                return;
+            }
+
+            var canFix = data.filter(function (r) { return r['สถานะ'] === 'มีวินิจฉัยเดิมให้อัพเดท'; }).length;
+            var cols = Object.keys(data[0]).filter(function (c) { return c !== '_bad'; });
+
+            var html =
+                '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">' +
+                  '<div style="font-size:16px;font-weight:700;color:#1565c0;">🩺 ป้องกัน S40 / T52 (' +
+                  data.length.toLocaleString() + ' วิสิต) ' +
+                  '<span style="font-size:13px;color:#546e7a;">' + esc(dateFrom || '') + ' ถึง ' + esc(dateTo || '') + '</span></div>' +
+                  '<button onclick="openMenuAbout()" style="padding:7px 16px; background:#e3f2fd; color:#1565c0;' +
+                  ' border:1px solid #90caf9; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;">ℹ️ About</button>' +
+                  '<button onclick="openNoDiagManage()" style="padding:9px 18px; background:linear-gradient(135deg,#43a047,#2e7d32);' +
+                  ' color:white; border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">' +
+                  '🛠️ จัดการข้อมูลป้องกัน S40 / T52</button>' +
+                  '<button onclick="s40Export()" style="padding:9px 18px; background:#1b5e20; color:white; border:none;' +
+                  ' border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">📗 Export Excel</button>' +
+                '</div>' +
+                '<div style="margin-bottom:10px;padding:8px 12px;background:#fff8e1;border:1px solid #ffe082;' +
+                'border-radius:9px;font-size:12.5px;color:#795548;line-height:1.5;">' +
+                  'ผู้รับบริการไม่มีการวินิจฉัยโรค จะนำโรคเดิมมาให้อัพเดท ตรวจสอบได้ว่าจะอัพเดทหรือไม่ หรือจะ export ให้เวชสถิติลงข้อมูลให้<br>' +
+                  'อัพเดทได้ <b>' + canFix + '</b> วิสิต · ไม่พบวินิจฉัยเดิม <b>' + (data.length - canFix) + '</b> วิสิต (ต้องให้เวชสถิติลงเอง)' +
+                '</div>' +
+                '<div style="overflow-x:auto;">' +
+                '<table style="width:100%;border-collapse:collapse;font-size:14px;">' +
+                '<thead><tr style="background:linear-gradient(135deg,#42a5f5,#2196f3);color:white;">' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;">ลำดับ</th>' +
+                  cols.map(function (c) {
+                      return '<th style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;">' + esc(c) + '</th>';
+                  }).join('') +
+                '</tr></thead><tbody>';
+
+            data.forEach(function (row, idx) {
+                var bg = idx % 2 === 0 ? '#f5f9ff' : 'white';
+                html += '<tr style="background:' + bg + ';">' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' + (idx + 1) + '</td>';
+                cols.forEach(function (c) {
+                    var bad = (row['_bad'] || []).indexOf(c) !== -1;
+                    html += '<td style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;' +
+                            (bad ? 'background:#ffebee;color:#c62828;font-weight:700;' : '') + '">' +
+                            esc(row[c]) + '</td>';
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>';
+            area.innerHTML = html;
+        }
+
+        // ---------- ส่งรายชื่อให้เวชสถิติลงข้อมูล ----------
+        function s40Export() {
+            if (typeof XLSX === 'undefined') { alert('❌ ไม่พบไลบรารีสำหรับสร้างไฟล์ Excel (xlsx.bundle.js)'); return; }
+            var data = window._nodiagData || [];
+            if (!data.length) { alert('ยังไม่มีข้อมูลให้บันทึก'); return; }
+
+            var cols = Object.keys(data[0]).filter(function (c) { return c !== '_bad'; });
+            var ws = XLSX.utils.json_to_sheet(data.map(function (r) {
+                var o = {};
+                cols.forEach(function (c) { o[c] = (r[c] === null || r[c] === undefined) ? '' : r[c]; });
+                return o;
+            }), { header: cols });
+
+            cols.forEach(function (c, i) {
+                var cell = ws[XLSX.utils.encode_cell({ r: 0, c: i })];
+                if (cell) cell.s = { font: { bold: true, color: { rgb: 'FFFFFF' } },
+                                     fill: { fgColor: { rgb: '2196F3' } },
+                                     alignment: { horizontal: 'center' } };
+            });
+            data.forEach(function (r, ri) {
+                (r['_bad'] || []).forEach(function (c) {
+                    var ci = cols.indexOf(c);
+                    if (ci < 0) return;
+                    var cell = ws[XLSX.utils.encode_cell({ r: ri + 1, c: ci })];
+                    if (cell) cell.s = { font: { bold: true, color: { rgb: 'B71C1C' } },
+                                         fill: { fgColor: { rgb: 'FFCDD2' } } };
+                });
+            });
+            ws['!cols'] = cols.map(function (c) {
+                var w = c.length;
+                data.forEach(function (r) {
+                    var v = String(r[c] === null || r[c] === undefined ? '' : r[c]);
+                    if (v.length > w) w = v.length;
+                });
+                return { wch: Math.min(Math.max(w + 2, 10), 55) };
+            });
+            ws['!autofilter'] = { ref: XLSX.utils.encode_range({
+                s: { r: 0, c: 0 }, e: { r: data.length, c: cols.length - 1 } }) };
+
+            var wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'ป้องกัน S40 T52');
+            XLSX.writeFile(wb, 'ป้องกัน_S40_T52_' + (s40Range.from || '') + '_ถึง_' + (s40Range.to || '') + '.xlsx');
+        }
+
+        // ---------- popup จัดการ ----------
+        function openNoDiagManage() {
+            if (!(window._nodiagData || []).length) { alert('ยังไม่มีรายชื่อให้จัดการ กรุณาค้นหาก่อน'); return; }
+            s40Sel = {};
+            var ov = document.getElementById('nodiag-manage');
+            if (!ov) {
+                ov = document.createElement('div');
+                ov.id = 'nodiag-manage';
+                ov.style.cssText = 'position:fixed; inset:0; background:rgba(38,50,56,.5); z-index:9997;' +
+                                   'display:flex; align-items:center; justify-content:center; padding:24px;';
+                ov.onclick = function (e) { if (e.target === ov && !window._s40Busy) closeNoDiagManage(); };
+                document.body.appendChild(ov);
+            }
+            document.body.style.overflow = 'hidden';
+            renderNoDiagManage();
+        }
+
+        function closeNoDiagManage() {
+            var ov = document.getElementById('nodiag-manage');
+            if (ov) document.body.removeChild(ov);
+            document.body.style.overflow = '';
+        }
+
+        function s40ToggleAll(master) {
+            s40Sel = {};
+            // ติ๊กได้เฉพาะวิสิตที่มีวินิจฉัยเดิมให้ยก ที่เหลือระบบอัพเดทให้ไม่ได้
+            if (master.checked) (window._nodiagData || []).forEach(function (r) {
+                if (r['สถานะ'] === 'มีวินิจฉัยเดิมให้อัพเดท') s40Sel[String(r['VN'])] = true;
+            });
+            renderNoDiagManage();
+        }
+
+        function s40Toggle(vn, on) {
+            if (on) s40Sel[vn] = true; else delete s40Sel[vn];
+            var el = document.getElementById('s40-count');
+            if (el) el.textContent = Object.keys(s40Sel).length;
+        }
+
+        function renderNoDiagManage() {
+            var data = window._nodiagData || [];
+            var box = document.getElementById('nodiag-manage');
+            if (!box) return;
+            var picked = Object.keys(s40Sel).length;
+            var fixable = data.filter(function (r) { return r['สถานะ'] === 'มีวินิจฉัยเดิมให้อัพเดท'; }).length;
+
+            var cols = ['วันที่รับบริการ', 'HN', 'VN', 'ชื่อ-นามสกุล', 'ชื่อสิทธิ',
+                        'สถานะ', 'วินิจฉัยเดิม', 'ชื่อโรค', 'แพทย์ผู้วินิจฉัยเดิม',
+                        'วันที่วินิจฉัยเดิม', 'VN ที่วินิจฉัยเดิม'];
+            // คอลัมน์วินิจฉัยเดิมเป็นค่าที่จะถูกเขียนลงฐานข้อมูลจริง เน้นสีแดงทั้งหัวข้อและข้อมูล
+            var REDCOL = { 'วินิจฉัยเดิม': 1 };
+
+            var html =
+                '<div style="background:white; border-radius:14px; width:100%; max-width:1200px; max-height:90vh;' +
+                ' display:flex; flex-direction:column; box-shadow:0 14px 44px rgba(38,50,56,.35);">' +
+                '<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:16px 22px;' +
+                ' border-bottom:1px solid #c8e6c9; background:#e8f5e9; border-radius:14px 14px 0 0;">' +
+                  '<div style="font-size:16px; font-weight:700; color:#2e7d32;">🛠️ จัดการข้อมูลป้องกัน S40 / T52</div>' +
+                  '<button onclick="openMenuAbout(' + String.fromCharCode(39) + 'nodiag' + String.fromCharCode(39) + ')"' +
+                  ' style="padding:7px 16px; background:#e3f2fd; color:#1565c0; border:1px solid #90caf9;' +
+                  ' border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;">ℹ️ About เงื่อนไข</button>' +
+                  '<div style="margin-left:auto;">' +
+                  '<button onclick="closeNoDiagManage()"' + (window._s40Busy ? ' disabled' : '') +
+                  ' style="width:34px; height:34px; background:white; color:#546e7a; border:1px solid #cfd8dc;' +
+                  ' border-radius:8px; font-size:16px; font-weight:700; cursor:' + (window._s40Busy ? 'wait' : 'pointer') + ';">✕</button>' +
+                  '</div>' +
+                '</div>' +
+                '<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; background:#f1f8e9;' +
+                ' border-bottom:1px solid #dcedc8; padding:12px 22px;">' +
+                  '<label style="font-size:13px; color:#2e7d32; cursor:pointer; font-weight:600;">' +
+                  '<input type="checkbox" onclick="s40ToggleAll(this)"' + (picked && picked === fixable ? ' checked' : '') + '> ' +
+                  'เลือกทั้งหมดที่อัพเดทได้</label>' +
+                  '<span style="font-size:13px; color:#2e7d32;">เลือกไว้ <b id="s40-count">' + picked + '</b> จาก ' + fixable + ' วิสิตที่อัพเดทได้</span>' +
+                  '<button onclick="s40Update()"' + (window._s40Busy ? ' disabled' : '') +
+                  ' style="padding:9px 20px; background:' + (window._s40Busy ? '#bcaaa4' : '#2e7d32') + '; color:white; border:none;' +
+                  ' border-radius:8px; font-size:14px; font-weight:600; cursor:' + (window._s40Busy ? 'wait' : 'pointer') + ';">' +
+                  (window._s40Busy ? '⏳ กำลังอัพเดท...' : '💾 อัพเดทข้อมูล') + '</button>' +
+                '</div>' +
+                '<div style="flex:1; overflow:auto; padding:0 22px 6px;">' +
+                '<table style="width:100%;border-collapse:separate;border-spacing:0;font-size:14px;">' +
+                '<thead><tr style="background:linear-gradient(135deg,#66bb6a,#43a047);color:white;' +
+                ' position:sticky; top:0; z-index:1;">' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;width:44px;">เลือก</th>' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;">ลำดับ</th>' +
+                  cols.map(function (c) {
+                      return '<th style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;' +
+                             (REDCOL[c] ? 'background:#c62828;' : '') + '">' + esc(c) + '</th>';
+                  }).join('') +
+                '</tr></thead><tbody>';
+
+            data.forEach(function (row, idx) {
+                var vn = String(row['VN']);
+                var ok = row['สถานะ'] === 'มีวินิจฉัยเดิมให้อัพเดท';
+                var on = !!s40Sel[vn];
+                var bg = on ? '#f1f8e9' : (idx % 2 === 0 ? '#f5f9ff' : 'white');
+                html += '<tr style="background:' + bg + ';">' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' +
+                        (ok ? '<input type="checkbox" data-vn="' + esc(vn) + '"' + (on ? ' checked' : '') +
+                              ' onchange="s40Toggle(this.getAttribute(' + String.fromCharCode(39) + 'data-vn' + String.fromCharCode(39) + '), this.checked)">'
+                            : '<span title="ไม่พบวินิจฉัยเดิม ระบบอัพเดทให้ไม่ได้" style="color:#b0bec5;">—</span>') +
+                        '</td>' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' + (idx + 1) + '</td>';
+                cols.forEach(function (c) {
+                    var bad = (row['_bad'] || []).indexOf(c) !== -1;
+                    html += '<td style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;' +
+                            (bad || REDCOL[c] ? 'color:#c62828;font-weight:700;' : '') + '">' + esc(row[c]) + '</td>';
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>' +
+                '<div style="padding:12px 22px; border-top:1px solid #eceff1; text-align:right;">' +
+                  '<button onclick="closeNoDiagManage()"' + (window._s40Busy ? ' disabled' : '') +
+                  ' style="padding:9px 22px; background:#eceff1; color:#546e7a; border:none; border-radius:8px;' +
+                  ' font-size:14px; font-weight:600; cursor:' + (window._s40Busy ? 'wait' : 'pointer') + ';">ปิด</button>' +
+                '</div>' +
+                '</div>';
+            box.innerHTML = html;
+        }
+
+        async function s40Update() {
+            if (window._s40Busy) return;
+            var vns = Object.keys(s40Sel);
+            if (!vns.length) { alert('กรุณาติ๊กเลือกวิสิตที่ต้องการอัพเดทก่อน'); return; }
+
+            var cfg = JSON.parse(localStorage.getItem('dbConnection') || 'null');
+            if (!cfg) { alert('⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล'); return; }
+
+            if (!confirm('ยืนยันอัพเดทวินิจฉัยลงฐานข้อมูลจริง' + String.fromCharCode(10) +
+                         'จำนวน ' + vns.length + ' วิสิต' + String.fromCharCode(10, 10) +
+                         'ระบบจะนำวินิจฉัยหลักครั้งสุดท้ายของคนไข้แต่ละราย มา insert ลง ovstdiag ของวิสิตนั้น' + String.fromCharCode(10) +
+                         '(กดปุ่ม About เพื่อดูเงื่อนไขทั้งหมด)' + String.fromCharCode(10, 10) +
+                         'ข้อมูลที่เขียนแล้วย้อนกลับเองไม่ได้')) return;
+
+            window._s40Busy = true;
+            renderNoDiagManage();
+            try {
+                var res = await fetch(window.location.origin + '/api/fix-ssop-nodiag', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        host: cfg.host, port: cfg.port, database: cfg.database,
+                        user: cfg.user, password: cfg.password, type: cfg.type, vns: vns
+                    })
+                });
+                var d = await res.json();
+                if (!d.success) { alert('❌ ' + d.error); return; }
+
+                var codes = (d.results || []).filter(function (x) { return x.icd10; })
+                                             .map(function (x) { return x.vn + ' → ' + x.icd10; });
+                var msg = '✅ อัพเดทวินิจฉัย ' + d.added + ' วิสิต';
+                if (codes.length) msg += String.fromCharCode(10) + codes.slice(0, 8).join(String.fromCharCode(10)) +
+                                         (codes.length > 8 ? String.fromCharCode(10) + '... และอีก ' + (codes.length - 8) + ' วิสิต' : '');
+                if (d.skipped) {
+                    var why = (d.results || []).filter(function (x) { return x.skip; })
+                        .map(function (x) { return x.vn + ': ' + x.skip; });
+                    msg += String.fromCharCode(10) + 'ข้าม ' + d.skipped + ' วิสิต' +
+                           String.fromCharCode(10) + why.slice(0, 5).join(String.fromCharCode(10));
+                }
+                if (d.failed) msg += String.fromCharCode(10) + '❌ ไม่สำเร็จ ' + d.failed + ' วิสิต:' +
+                                     String.fromCharCode(10) + (d.errors || []).join(String.fromCharCode(10));
+                alert(msg);
+
+                s40Sel = {};
+                await searchNoDiag(s40Range.from, s40Range.to);
+                window._s40Busy = false;
+                if (!(window._nodiagData || []).length) closeNoDiagManage();
+                else renderNoDiagManage();
+            } catch (e) {
+                alert('❌ ' + e.message);
+            } finally {
+                window._s40Busy = false;
+                renderNoDiagManage();
+            }
+        }
+
+        // ============================ ป้องกัน T84 ============================
+        // ใช้ร่วมกันทั้ง T84 และ T72 ต่างกันที่ endpoint ที่เรียก
+        async function searchT84(dateFrom, dateTo, menu) {
+            menu = menu || 't84';
+            var cfg = JSON.parse(localStorage.getItem('dbConnection') || 'null');
+            if (!cfg) { alert('⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล'); return; }
+
+            showMenuMessage('⏳ กำลังตรวจสอบ...', 'กรุณารอสักครู่');
+            try {
+                var res = await fetch(window.location.origin + '/api/get-csop-' + menu, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        host: cfg.host, port: cfg.port, database: cfg.database,
+                        user: cfg.user, password: cfg.password, type: cfg.type,
+                        dateFrom: dateFrom, dateTo: dateTo
+                    })
+                });
+                var r = await res.json();
+                if (!r.success) { showMenuMessage('❌ เกิดข้อผิดพลาด', r.error); return; }
+
+                setStat('stat-total', r.count);
+                setStat('stat-correct', 0);
+                setStat('stat-needfix', r.count);
+
+                window._t84Data = r.data;
+                window._t84Total = r.totalAmount;
+                window._t84Menu = menu;
+                t84Range = { from: dateFrom, to: dateTo };
+                renderT84(dateFrom, dateTo);
+            } catch (err) {
+                showMenuMessage('❌ เชื่อมต่อ API ไม่ได้', err.message);
+            }
+        }
+
+        function renderT84(dateFrom, dateTo) {
+            var data = window._t84Data || [];
+            var area = document.getElementById('content-area');
+
+            if (!data.length) {
+                showMenuMessage('✅ ไม่พบรายการที่ต้องแก้ไข',
+                    window._t84Menu === 't72'
+                        ? 'ไม่มีวิสิตที่มีค่าบริการ 50 บาท คู่กับ billcode 21301 ในช่วงวันที่นี้'
+                        : 'ไม่มีวิสิตที่ไม่มียาแต่ยังมีค่าบริการ 50 บาทติดอยู่ในช่วงวันที่นี้');
+                return;
+            }
+
+            var cols = Object.keys(data[0]).filter(function (c) { return c !== '_bad'; });
+            var isT72 = (window._t84Menu === 't72');
+            var label = isT72 ? 'T72' : 'T84';
+            var note = isT72
+                ? 'ผู้ป่วยที่มีรายการ <b>billcode 55020 / 55021</b> (ค่าบริการ 50 บาท) ' +
+                  'และมีรายการ <b>billcode 21301</b> อยู่ในวิสิตเดียวกัน'
+                : 'ผู้ป่วยที่มารับบริการและ<b>ไม่มียา</b> (ไม่มีรายการหมวด income 03 หรือ 17) ' +
+                  'แต่ยังมีรายการ <b>billcode 55020 / 55021</b> (ค่าบริการ 50 บาท) ติดอยู่';
+
+            var html =
+                '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">' +
+                  '<div style="font-size:16px;font-weight:700;color:#1565c0;">🧾 ป้องกัน ' + label + ' (' +
+                  data.length.toLocaleString() + ' วิสิต) ' +
+                  '<span style="font-size:13px;color:#546e7a;">' + esc(dateFrom || '') + ' ถึง ' + esc(dateTo || '') + '</span></div>' +
+                  '<button onclick="openMenuAbout()" style="padding:7px 16px; background:#e3f2fd; color:#1565c0;' +
+                  ' border:1px solid #90caf9; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;">' +
+                  'ℹ️ About</button>' +
+                  '<button onclick="openT84Manage()" style="padding:9px 18px; background:linear-gradient(135deg,#43a047,#2e7d32);' +
+                  ' color:white; border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">' +
+                  '🛠️ จัดการป้องกัน ' + label + '</button>' +
+                '</div>' +
+                '<div style="margin-bottom:10px;padding:8px 12px;background:#fff8e1;border:1px solid #ffe082;' +
+                'border-radius:9px;font-size:12.5px;color:#795548;line-height:1.5;">' +
+                  note + '<br>' +
+                  'ยอดที่ต้องลบรวม <b>' + Number(window._t84Total || 0).toLocaleString() + '</b> บาท' +
+                '</div>' +
+                '<div style="overflow-x:auto;">' +
+                '<table style="width:100%;border-collapse:collapse;font-size:14px;">' +
+                '<thead><tr style="background:linear-gradient(135deg,#42a5f5,#2196f3);color:white;">' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;">ลำดับ</th>' +
+                  cols.map(function (c) {
+                      return '<th style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;">' + esc(c) + '</th>';
+                  }).join('') +
+                '</tr></thead><tbody>';
+
+            data.forEach(function (row, idx) {
+                var bg = idx % 2 === 0 ? '#f5f9ff' : 'white';
+                html += '<tr style="background:' + bg + ';">' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' + (idx + 1) + '</td>';
+                cols.forEach(function (c) {
+                    var bad = (row['_bad'] || []).indexOf(c) !== -1;
+                    html += '<td style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;' +
+                            (bad ? 'background:#ffebee;color:#c62828;font-weight:700;' : '') + '">' +
+                            esc(row[c]) + '</td>';
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>';
+            area.innerHTML = html;
+        }
+
+        // ---------- popup จัดการ ----------
+        function openT84Manage() {
+            if (!(window._t84Data || []).length) { alert('ยังไม่มีรายชื่อให้จัดการ กรุณาค้นหาก่อน'); return; }
+            t84Sel = {};
+            var ov = document.getElementById('t84-manage');
+            if (!ov) {
+                ov = document.createElement('div');
+                ov.id = 't84-manage';
+                ov.style.cssText = 'position:fixed; inset:0; background:rgba(38,50,56,.5); z-index:9997;' +
+                                   'display:flex; align-items:center; justify-content:center; padding:24px;';
+                ov.onclick = function (e) { if (e.target === ov && !window._t84Busy) closeT84Manage(); };
+                document.body.appendChild(ov);
+            }
+            document.body.style.overflow = 'hidden';
+            renderT84Manage();
+        }
+
+        function closeT84Manage() {
+            var ov = document.getElementById('t84-manage');
+            if (ov) document.body.removeChild(ov);
+            document.body.style.overflow = '';
+        }
+
+        function t84ToggleAll(master) {
+            t84Sel = {};
+            if (master.checked) (window._t84Data || []).forEach(function (r) { t84Sel[String(r['VN'])] = true; });
+            renderT84Manage();
+        }
+
+        function t84Toggle(vn, on) {
+            if (on) t84Sel[vn] = true; else delete t84Sel[vn];
+            var el = document.getElementById('t84-count');
+            if (el) el.textContent = Object.keys(t84Sel).length;
+            var amt = document.getElementById('t84-amount');
+            if (amt) amt.textContent = Number(t84SelAmount()).toLocaleString();
+        }
+
+        // ยอดเงินรวมของวิสิตที่ติ๊กไว้ จะได้เห็นก่อนกดลบ
+        function t84SelAmount() {
+            return (window._t84Data || []).reduce(function (a, r) {
+                return t84Sel[String(r['VN'])] ? a + Number(r['ยอดเงินที่ต้องลบ'] || 0) : a;
+            }, 0);
+        }
+
+        function renderT84Manage() {
+            var data = window._t84Data || [];
+            var box = document.getElementById('t84-manage');
+            if (!box) return;
+            var picked = Object.keys(t84Sel).length;
+
+            var cols = ['วันที่รับบริการ', 'HN', 'VN', 'ชื่อ-นามสกุล', 'ชื่อสิทธิ',
+                        'จำนวนรายการที่ต้องลบ', 'ยอดเงินที่ต้องลบ', 'billcode ที่พบ', 'รายการค่าบริการ'];
+
+            var html =
+                '<div style="background:white; border-radius:14px; width:100%; max-width:1200px; max-height:90vh;' +
+                ' display:flex; flex-direction:column; box-shadow:0 14px 44px rgba(38,50,56,.35);">' +
+                '<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:16px 22px;' +
+                ' border-bottom:1px solid #c8e6c9; background:#e8f5e9; border-radius:14px 14px 0 0;">' +
+                  '<div style="font-size:16px; font-weight:700; color:#2e7d32;">🛠️ จัดการป้องกัน ' +
+                  (window._t84Menu === 't72' ? 'T72' : 'T84') + '</div>' +
+                  '<button onclick="openMenuAbout(' + String.fromCharCode(39) + (window._t84Menu === 't72' ? 't72' : 't84') + String.fromCharCode(39) + ')"' +
+                  ' style="padding:7px 16px; background:#e3f2fd; color:#1565c0; border:1px solid #90caf9;' +
+                  ' border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;">ℹ️ About เงื่อนไข</button>' +
+                  '<div style="margin-left:auto;">' +
+                  '<button onclick="closeT84Manage()"' + (window._t84Busy ? ' disabled' : '') +
+                  ' style="width:34px; height:34px; background:white; color:#546e7a; border:1px solid #cfd8dc;' +
+                  ' border-radius:8px; font-size:16px; font-weight:700; cursor:' + (window._t84Busy ? 'wait' : 'pointer') + ';">✕</button>' +
+                  '</div>' +
+                '</div>' +
+                '<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; background:#f1f8e9;' +
+                ' border-bottom:1px solid #dcedc8; padding:12px 22px;">' +
+                  '<label style="font-size:13px; color:#2e7d32; cursor:pointer; font-weight:600;">' +
+                  '<input type="checkbox" onclick="t84ToggleAll(this)"' + (picked && picked === data.length ? ' checked' : '') + '> ' +
+                  'เลือกทั้งหมด</label>' +
+                  '<span style="font-size:13px; color:#2e7d32;">เลือกไว้ <b id="t84-count">' + picked + '</b> จาก ' + data.length +
+                  ' วิสิต · ยอดที่จะลบ <b id="t84-amount">' + Number(t84SelAmount()).toLocaleString() + '</b> บาท</span>' +
+                  '<button onclick="t84Delete()"' + (window._t84Busy ? ' disabled' : '') +
+                  ' style="padding:9px 20px; background:' + (window._t84Busy ? '#bcaaa4' : '#c62828') + '; color:white; border:none;' +
+                  ' border-radius:8px; font-size:14px; font-weight:600; cursor:' + (window._t84Busy ? 'wait' : 'pointer') + ';">' +
+                  (window._t84Busy ? '⏳ กำลังลบ...' : '🗑️ ลบค่าบริการ 50 บาท') + '</button>' +
+                '</div>' +
+                '<div style="flex:1; overflow:auto; padding:0 22px 6px;">' +
+                '<table style="width:100%;border-collapse:separate;border-spacing:0;font-size:14px;">' +
+                '<thead><tr style="background:linear-gradient(135deg,#66bb6a,#43a047);color:white;' +
+                ' position:sticky; top:0; z-index:1;">' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;width:44px;">เลือก</th>' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;">ลำดับ</th>' +
+                  cols.map(function (c) {
+                      return '<th style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;">' + esc(c) + '</th>';
+                  }).join('') +
+                '</tr></thead><tbody>';
+
+            data.forEach(function (row, idx) {
+                var vn = String(row['VN']);
+                var on = !!t84Sel[vn];
+                var bg = on ? '#f1f8e9' : (idx % 2 === 0 ? '#f5f9ff' : 'white');
+                html += '<tr style="background:' + bg + ';">' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' +
+                        '<input type="checkbox" data-vn="' + esc(vn) + '"' + (on ? ' checked' : '') +
+                        ' onchange="t84Toggle(this.getAttribute(' + String.fromCharCode(39) + 'data-vn' + String.fromCharCode(39) + '), this.checked)"></td>' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' + (idx + 1) + '</td>';
+                cols.forEach(function (c) {
+                    var bad = (row['_bad'] || []).indexOf(c) !== -1;
+                    html += '<td style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;' +
+                            (bad ? 'color:#c62828;font-weight:700;' : '') + '">' + esc(row[c]) + '</td>';
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>' +
+                '<div style="padding:12px 22px; border-top:1px solid #eceff1; text-align:right;">' +
+                  '<button onclick="closeT84Manage()"' + (window._t84Busy ? ' disabled' : '') +
+                  ' style="padding:9px 22px; background:#eceff1; color:#546e7a; border:none; border-radius:8px;' +
+                  ' font-size:14px; font-weight:600; cursor:' + (window._t84Busy ? 'wait' : 'pointer') + ';">ปิด</button>' +
+                '</div>' +
+                '</div>';
+            box.innerHTML = html;
+        }
+
+        async function t84Delete() {
+            if (window._t84Busy) return;
+            var vns = Object.keys(t84Sel);
+            if (!vns.length) { alert('กรุณาติ๊กเลือกวิสิตที่ต้องการลบก่อน'); return; }
+
+            var cfg = JSON.parse(localStorage.getItem('dbConnection') || 'null');
+            if (!cfg) { alert('⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล'); return; }
+
+            if (!confirm('ยืนยันลบค่าบริการ 50 บาท ออกจากฐานข้อมูลจริง' + String.fromCharCode(10) +
+                         'จำนวน ' + vns.length + ' วิสิต · ยอดรวม ' + Number(t84SelAmount()).toLocaleString() + ' บาท' + String.fromCharCode(10, 10) +
+                         'ระบบจะลบรายการ billcode 55020 / 55021 ออกจาก opitemrece' + String.fromCharCode(10) +
+                         'วิสิตที่มียาแล้วจะข้ามไป (กดปุ่ม About เพื่อดูเงื่อนไขทั้งหมด)' + String.fromCharCode(10, 10) +
+                         'ข้อมูลที่ลบแล้วย้อนกลับเองไม่ได้')) return;
+
+            window._t84Busy = true;
+            renderT84Manage();
+            try {
+                var res = await fetch(window.location.origin + '/api/delete-csop-' +
+                                      (window._t84Menu === 't72' ? 't72' : 't84') + '-items', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        host: cfg.host, port: cfg.port, database: cfg.database,
+                        user: cfg.user, password: cfg.password, type: cfg.type, vns: vns
+                    })
+                });
+                var d = await res.json();
+                if (!d.success) { alert('❌ ' + d.error); return; }
+
+                var msg = '✅ ลบแล้ว ' + d.done + ' วิสิต' + String.fromCharCode(10) +
+                          'ลบรายการค่าบริการ ' + d.removedRows + ' รายการ · รวม ' +
+                          Number(d.removedAmount || 0).toLocaleString() + ' บาท';
+                if (d.skipped) {
+                    var why = (d.results || []).filter(function (x) { return x.skip; })
+                        .map(function (x) { return x.vn + ': ' + x.skip; });
+                    msg += String.fromCharCode(10) + 'ข้าม ' + d.skipped + ' วิสิต' +
+                           String.fromCharCode(10) + why.slice(0, 5).join(String.fromCharCode(10));
+                }
+                if (d.failed) msg += String.fromCharCode(10) + '❌ ไม่สำเร็จ ' + d.failed + ' วิสิต:' +
+                                     String.fromCharCode(10) + (d.errors || []).join(String.fromCharCode(10));
+                alert(msg);
+
+                t84Sel = {};
+                await searchT84(t84Range.from, t84Range.to, window._t84Menu);
+                window._t84Busy = false;
+                if (!(window._t84Data || []).length) closeT84Manage();
+                else renderT84Manage();
+            } catch (e) {
+                alert('❌ ' + e.message);
+            } finally {
+                window._t84Busy = false;
+                renderT84Manage();
+            }
+        }
     </script>
 </body>
 </html>

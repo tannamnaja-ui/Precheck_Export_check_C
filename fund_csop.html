@@ -2454,5 +2454,82 @@
     </div>
 </div>
 
+<!-- ตรวจสอบรายคน: รวมทุกแฟ้มเป็นตารางเดียว 1 แถว = 1 VN (แทนการตรวจแยกตามเมนูด้านซ้าย) -->
+<script src="script_fund_person.js"></script>
+<script>
+    PersonCheck.init({
+        idFields: ['vn'],
+        idLabel: 'VN',
+        files: [
+            { key: 'billtran',      label: 'Billtran',      code: 'บิลทั่วไป',        endpoint: '/api/get-billtran' },
+            { key: 'billitems',     label: 'BillItems',     code: 'รายการในบิล',      endpoint: '/api/get-billitems' },
+            { key: 'dispensing',    label: 'Dispensing',    code: 'จ่ายยา',           endpoint: '/api/get-dispensing' },
+            { key: 'dispenseditem', label: 'DispensedItem', code: 'รายการยาที่จ่าย',   endpoint: '/api/get-csop-dispenseditem' },
+            { key: 'opdx',          label: 'OPDx',          code: 'การวินิจฉัย',       endpoint: '/api/get-opdx' },
+            { key: 'opservice',     label: 'OPService',     code: 'บริการผู้ป่วยนอก',  endpoint: '/api/get-opservice' }
+        ],
+        // ตัวแปรเดิมประกาศด้วย let จึงส่ง setter เข้าไป ให้ฟังก์ชันแก้ไขเดิมทำงานกับข้อมูลชุดเดียวกัน
+        globals: {
+            billtran:      function (v) { allBilltranData = v; },
+            billitems:     function (v) { allBillitemsData = v; },
+            dispensing:    function (v) { allDispensingData = v; },
+            dispenseditem: function (v) { allDispenseditemData = v; },
+            opdx:          function (v) { allOpdxData = v; },
+            opservice:     function (v) { allOpserviceData = v; }
+        },
+        renderOverrides: ['renderBilltranTable', 'renderBillitemsTable', 'renderDispensingTable',
+                          'renderDispenseditemTable', 'renderOpdxTable', 'renderOpserviceTable'],
+        // ช่องที่แก้ได้จากตอนกางข้อมูล — ใช้ช่องทางบันทึกเดิมของระบบ
+        editors: {
+            billtran: {
+                vercode: function (row, value) {
+                    return PersonCheck.post('/api/update-billtran-vercode', { debt_id: row.debt_id, vercode: value });
+                }
+            },
+            // stdcode ของ OPService เก็บกลับที่ nondrugitems.billcode
+            opservice: PersonCheck.tableEditor('nondrugitems', { icode: 'icode' }, { stdcode: 'billcode', lccode: 'billcode' }),
+            billitems: {
+                // ตรงกับสูตรในคิวรี: income = 03 อ่านจาก drugitems นอกนั้นอ่านจาก nondrugitems
+                stdcode: function (row, value) {
+                    if (row.income === undefined) return Promise.reject(new Error('ข้อมูลชุดนี้ไม่มีคอลัมน์ income — กดค้นหาใหม่อีกครั้ง'));
+                    var isDrug = ['03', '04', '17'].indexOf(String(row.income)) >= 0;
+                    return PersonCheck.updateMaster(isDrug ? 'drugitems' : 'nondrugitems', 'icode', row.icode,
+                                                    isDrug ? 'sks_drug_code' : 'billcode', value);
+                },
+                claimup: function (row, value) {
+                    if (row.income === undefined) return Promise.reject(new Error('ข้อมูลชุดนี้ไม่มีคอลัมน์ income — กดค้นหาใหม่อีกครั้ง'));
+                    var isDrug = ['03', '04', '17'].indexOf(String(row.income)) >= 0;
+                    return PersonCheck.updateMaster(isDrug ? 'drugitems' : 'nondrugitems', 'icode', row.icode,
+                                                    isDrug ? 'sks_price' : 'sks_coverage_price', value);
+                }
+            }
+        },
+        // ปุ่มแก้ไขเดิมของแฟ้ม Billtran — ออกใบแจ้งหนี้ และแก้ Approve Code
+        rowActions: function (fileKey, row) {
+            if (fileKey !== 'billtran') return '';
+            var html = '';
+            if (String(row.check_invno).toUpperCase() === 'N' && row.vn) {
+                html += '<button onclick="issueInvoice(\'' + row.vn + '\')" style="padding:4px 10px;background:linear-gradient(135deg,#e65100,#ff6d00);color:white;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;margin-right:6px;">📄 ออกใบแจ้งหนี้</button>';
+            }
+            // Approve Code — ว่างเมื่อไหร่ถึงจะแก้ได้ (ช่องแดง) ถ้ามีค่าแล้วล็อกไว้ ห้ามแก้ทับ
+            if (row.debt_id) {
+                var empty = String(row.check_vercode).toUpperCase() === 'N';
+                if (empty) {
+                    html += '<input id="bt-edit-vercode-' + row.debt_id + '" value="" placeholder="Approve Code" ' +
+                            'style="padding:4px 8px;border:2px solid #b71c1c;border-radius:5px;font-size:12px;width:130px;background:#f44336;color:#ffffff;font-weight:700;">' +
+                            '<button onclick="saveBilltranVercode(\'' + row.debt_id + '\')" title="บันทึก Approve Code" ' +
+                            'style="padding:4px 10px;background:linear-gradient(135deg,#2e7d32,#43a047);color:white;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;margin-left:4px;">💾</button>';
+                } else {
+                    var v = (row.vercode === null || row.vercode === undefined) ? '' : String(row.vercode);
+                    html += '<span title="มี Approve Code แล้ว แก้ไขจากหน้านี้ไม่ได้" ' +
+                            'style="display:inline-block;padding:4px 10px;border:1px solid #c8e6c9;border-radius:5px;font-size:12px;background:#e8f5e9;color:#2e7d32;font-weight:700;">🔒 ' +
+                            v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span>';
+                }
+            }
+            return html;
+        }
+    });
+</script>
+
 </body>
 </html>

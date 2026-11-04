@@ -86,6 +86,26 @@
             opacity: 0.8;
         }
 
+        /* หัวข้อหลักของกองทุนที่มีเมนูย่อยเป็นส่วน ๆ (คลิกไม่ได้ ไม่มีเงื่อนไขของตัวเอง) */
+        .file-menu-head {
+            margin: 16px 0 4px;
+            padding: 10px 12px;
+            font-size: 13px;
+            font-weight: 700;
+            color: #311b92;
+            background: #e8eaf6;
+            border-left: 4px solid #5e35b1;
+            border-radius: 6px;
+            line-height: 1.35;
+        }
+        .file-menu-head span {
+            display: block;
+            margin-top: 3px;
+            font-size: 11px;
+            font-weight: 500;
+            color: #5c6bc0;
+        }
+
         /* หัวข้อกลุ่มของเมนูย่อย (คลิกไม่ได้) */
         .file-menu-group {
             margin: 14px 0 6px;
@@ -340,9 +360,9 @@
                     <div class="file-menu-item-title">กองทุนบริการยาเม็ดเสริมธาตุเหล็ก</div>
                     <div class="file-menu-item-code">Iron Supplement</div>
                 </div>
-                <div class="file-menu-item" data-file="fp-all">
-                    <div class="file-menu-item-title">กองทุนวางแผนครอบครัวและป้องกันการตั้งครรภ์ไม่พึงประสงค์</div>
-                    <div class="file-menu-item-code">Family Planning — แสดงทั้งหมด (เงื่อนไขร่วม)</div>
+                <!-- หัวข้อหลักของส่วนที่ 1 และ 2 คลิกไม่ได้ ไม่มีเงื่อนไขของตัวเอง -->
+                <div class="file-menu-head">กองทุนวางแผนครอบครัวและป้องกันการตั้งครรภ์ไม่พึงประสงค์
+                    <span>ทุกสิทธิ (UCS/WEL/OFC/SSS) · คนไทย 99 · หญิง · อายุ 15-49 ปี</span>
                 </div>
 
                 <div class="file-menu-group">ส่วนที่ 1 · ยาคุมกำเนิด</div>
@@ -427,7 +447,7 @@
                 </div>
                 <div class="file-menu-item" data-file="ca-cancer">
                     <div class="file-menu-item-title">กองทุน CA CANCER</div>
-                    <div class="file-menu-item-code">Principal Dx C00-C97/D00-D48 · UCS/WEL</div>
+                    <div class="file-menu-item-code">Principal Dx C ทั้งหมด + D45/D471-D473 · UCS/WEL</div>
                 </div>
                 <div class="file-menu-item" data-file="lithotripsy">
                     <div class="file-menu-item-title">กองทุนสลายนิ่วในระบบทางเดินปัสสาวะ</div>
@@ -457,9 +477,49 @@
                     <div class="file-menu-item-title">กองทุนฝังเข็มร่วมกับกระตุ้นไฟฟ้า (โรคหลอดเลือดสมอง)</div>
                     <div class="file-menu-item-code">Acupuncture · ADP 58001 · I60-I69 · UCS/WEL</div>
                 </div>
+                <div class="file-menu-item" data-file="herbal-drug">
+                    <div class="file-menu-item-title">กองทุนยาสมุนไพร</div>
+                    <div class="file-menu-item-code">Herbal · category 3,4 · ตัด WALKIN/ER-EXT · UCS/WEL</div>
+                </div>
+                <div class="file-menu-item" data-file="methadone">
+                    <div class="file-menu-item-title">กองทุนค่าสารเมทาโดน (Methadone)</div>
+                    <div class="file-menu-item-code">Methadone · ยา HC07 · F112 + ICD9 9425 · รวม qty ต่อ HN</div>
+                </div>
+                <div class="file-menu-item" data-file="telemedicine">
+                    <div class="file-menu-item-title">กองทุนบริการแพทย์ทางไกล (Telemedicine)</div>
+                    <div class="file-menu-item-code">Telemedicine · ADP TELMED · กลุ่ม NCDs · UCS/WEL</div>
+                </div>
+                <div class="file-menu-item" data-file="clopidogrel">
+                    <div class="file-menu-item-title">กองทุนยา Clopidogrel</div>
+                    <div class="file-menu-item-code">Clopidogrel · synonym CLOPIDOGREL-HC07 · UCS/WEL</div>
+                </div>
+                <div class="file-menu-item" data-file="out-lab">
+                    <div class="file-menu-item-title">กองทุนบริการเก็บสิ่งส่งตรวจ (Out Lab)</div>
+                    <div class="file-menu-item-code">Out Lab · ADP SPECC · กลุ่ม NCDs + Z017 · UCS/WEL</div>
+                </div>
                 <div class="file-menu-item" data-file="palliative">
                     <div class="file-menu-item-title">กองทุนบริการประคับประคอง (Palliative care)</div>
-                    <div class="file-menu-item-code">Palliative · ADP 55911 + Cons01 · UCS/WEL</div>
+                    <div class="file-menu-item-code">Palliative · Cons01 + Eva001 · PALOC/PALDS · 30001 + LMP</div>
+                </div>
+                <div class="file-menu-item" data-file="anc-visit">
+                    <div class="file-menu-item-title">กองทุนฝากครรภ์ (ANC)</div>
+                    <div class="file-menu-item-code">ANC · ADP 30010-30013 · หญิง · ห้ามมี 30012+30013 คู่กัน</div>
+                </div>
+                <div class="file-menu-item" data-file="pregnancy-test">
+                    <div class="file-menu-item-title">กองทุนทดสอบการตั้งครรภ์</div>
+                    <div class="file-menu-item-code">ADP 30014 · ไม่เกิน 4 ครั้ง/ปี · หญิง</div>
+                </div>
+                <div class="file-menu-item" data-file="fit-test">
+                    <div class="file-menu-item-title">กองทุนคัดกรองมะเร็งลำไส้ใหญ่และลำไส้ตรง</div>
+                    <div class="file-menu-item-code">Fit test · ADP 90005 · อายุ 50-70</div>
+                </div>
+                <div class="file-menu-item" data-file="pnc">
+                    <div class="file-menu-item-title">กองทุนการตรวจหลังคลอด (PNC)</div>
+                    <div class="file-menu-item-code">PNC · ADP 30015/30016 · หญิง</div>
+                </div>
+                <div class="file-menu-item" data-file="unsafe-abortion">
+                    <div class="file-menu-item-title">กองทุนป้องกันการยุติการตั้งครรภ์ที่ไม่ปลอดภัย</div>
+                    <div class="file-menu-item-code">ADP OB022/AB001/AB002/AB003 · O040-O049</div>
                 </div>
                 <div class="file-menu-item" data-file="instrument">
                     <div class="file-menu-item-title">กองทุน Instrument</div>
@@ -539,7 +599,7 @@
                 cutNoun: 'ADP WALKIN หรือ ER-EXT'
             },
             'dental-anc': {
-                about: ['ลำดับที่ 1 คนไข้ที่มีค่าใช้จ่าย ADP Code = 30008 หรือ 30009 อย่างน้อยหนึ่งตัว จึงจะถูกดึงมาแสดง แล้วเช็คต่อว่ามีครบทั้งคู่ไหม ขาดตัวไหน Tools เพิ่มลง opitemrece ให้ได้', 'ลำดับที่ 2 ต้องเป็นผู้หญิง (patient.sex = 2)', 'ลำดับที่ 3 คนไทยเท่านั้น (patient.nationality = 99)', 'ลำดับที่ 4 ต้องเป็นคนไข้กลุ่มสิทธิ UC, ข้าราชการ (UCS, WEL, OFC) — ติ๊ก checkbox "รวมสิทธิประกันสังคม" ด้านบนเพื่อเพิ่ม SSS เข้าไปด้วย', 'ลำดับที่ 5 ต้องมีวินิจฉัย Z0519 — ถ้าไม่มี Tools เติมลง ovstdiag ให้ได้', 'ลำดับที่ 6 ต้องมี ICD10TM ครบทั้ง 2330011 และ 2277310 — อ่านจากหัตถการทันตกรรมที่ผูก ICD10TM ไว้ (opitemrece → dttm)', 'ลำดับที่ 7 ต้องไม่มีค่าใช้จ่าย ADP Code = WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้', '---', 'ลำดับ 1-4 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง', 'ลำดับ 5 และ 7 Tools แก้ให้ได้ · ลำดับ 6 แจ้งอย่างเดียว ต้องไปลงหัตถการทันตกรรมในโปรแกรมหลักเอง'],
+                about: ['ลำดับที่ 1 คนไข้ที่มีค่าใช้จ่าย ADP Code = 30008 หรือ 30009 อย่างน้อยหนึ่งตัว จึงจะถูกดึงมาแสดง แล้วเช็คต่อว่ามีครบทั้งคู่ไหม ขาดตัวไหน Tools เพิ่มลง opitemrece ให้ได้', 'ลำดับที่ 2 ต้องเป็นผู้หญิง (patient.sex = 2)', 'ลำดับที่ 3 คนไทยเท่านั้น (patient.nationality = 99)', 'ลำดับที่ 4 ต้องเป็นคนไข้กลุ่มสิทธิ UC, ข้าราชการ (UCS, WEL, OFC) — ติ๊ก checkbox "รวมสิทธิประกันสังคม" ด้านบนเพื่อเพิ่ม SSS เข้าไปด้วย', 'ลำดับที่ 5 ต้องมีวินิจฉัย Z0519 — ถ้าไม่มี Tools เติมลง ovstdiag ให้ได้', 'ลำดับที่ 6 ต้องมี ICD10TM ครบทั้ง 2330011 และ 2277310 — อ่านจากหัตถการทันตกรรมที่ผูก ICD10TM ไว้ (opitemrece → dttm)', 'ลำดับที่ 7 ต้องไม่มีค่าใช้จ่าย ADP Code = WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้', '---', 'ลำดับ 1-4 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง', 'ลำดับ 5 และ 7 Tools แก้ให้ได้ · ลำดับ 6 แจ้งอย่างเดียว ต้องไปลงหัตถการทันตกรรมในโปรแกรมหลักเอง', 'คอลัมน์ ผู้ให้บริการ — เอารหัสจากคนที่ลงรายการ ADP 30008/30009 (opitemrece.doctor) ไม่มีจึงใช้แพทย์เจ้าของวิสิต (ovst.doctor) แล้วเทียบ doctor.code เพื่อแสดงชื่อแทนรหัส (เทียบไม่เจอจะแสดงรหัสเดิมไว้)'],
                 endpoint: '/api/get-feeschedule-dental-anc',
                 title: '🦷 กองทุนทันตกรรมในหญิงตั้งครรภ์',
                 cond: 'ลำดับ 1: ADP 30008 หรือ 30009 (ขาดตัวไหน Tools เพิ่มได้) · ลำดับ 2: เพศหญิง (2) · ลำดับ 3: สัญชาติไทย (99) · ลำดับ 4: สิทธิ UCS/WEL/OFC · ลำดับ 5: ต้องมี Z0519 (ถ้าไม่มี Tools เติมได้) · ลำดับ 6: ต้องมี ICD10TM 2330011 + 2277310 · ลำดับ 7: ต้องไม่มี WALKIN/ER-EXT (ถ้ามี Tools ตัดได้)',
@@ -576,13 +636,9 @@
                 cutEndpoint: '/api/delete-feeschedule-walkin-items',
                 cutNoun: 'ADP WALKIN หรือ ER-EXT'
             },
-            'fp-all': {
-                about: ['เงื่อนไขร่วมของกองทุนวางแผนครอบครัวและป้องกันการตั้งครรภ์ไม่พึงประสงค์', 'คนไข้กลุ่มคนไข้ทุกสิทธิ (UC, ข้าราชการ, ประกันสังคม) pttype.hipdata_code in(UCS,WEL,OFC,SSS)', 'คนไทยเท่านั้น national=99', 'ผู้หญิงเท่านั้น sex=2', 'ต้องเป็นคนไข้อายุ 15 - 49 ปี'],
-                endpoint: '/api/get-feeschedule-family-planning', sub: 'all',
-                title: '👪 กองทุนวางแผนครอบครัวและป้องกันการตั้งครรภ์ไม่พึงประสงค์ — ทั้งหมด',
-                cond: 'สิทธิ UCS/WEL/OFC/SSS · สัญชาติไทย (99) · เพศหญิง (2) · อายุ 15-49 ปี',
-                canFilter: true
-            },
+            // 'fp-all' ถอดออกแล้ว — กลายเป็นหัวข้อ Text ของส่วนที่ 1 และ 2
+            // เงื่อนไขร่วม (ทุกสิทธิ UCS/WEL/OFC/SSS · คนไทย 99 · หญิง 2 · อายุ 15-49)
+            // ยังอยู่ในหัวข้อ about ของทุกเมนูย่อยเหมือนเดิม
             'fp-combined': {
                 about: ['เงื่อนไขร่วม: ทุกสิทธิ (UCS,WEL,OFC,SSS) · คนไทย national=99 · ผู้หญิง sex=2 · อายุ 15 - 49 ปี', '---', 'ลำดับที่ 1 ตรวจสอบว่าคนไข้จะต้องมีค่าใช้จ่าย ADP Code = FP003_1 (QTY ไม่เกิน 13/HN/ปี)', 'ลำดับที่ 2 เมื่อคนไข้เข้าเงื่อนไขลำดับที่ 1 แล้ว ให้ตรวจสอบต่อว่า คนไข้มีวินิจฉัย Z304 หรือไม่ ถ้าไม่มี Tools สามารถให้ Add เพิ่มเข้าไปได้', 'ลำดับที่ 3 ต้องไม่มีค่าใช้จ่าย ADP Code = WALKIN หรือ ER-EXT ถ้ามี Tools สามารถลบออกได้', '---', 'หน้าจอมีปุ่มกรอง แสดงเฉพาะข้อมูลที่ไม่สมบูรณ์ และแสดงเฉพาะข้อมูลที่สมบูรณ์'],
                 endpoint: '/api/get-feeschedule-family-planning', sub: 'fp-combined',
@@ -693,32 +749,26 @@
                 canFilter: true
             },
             'dm-remission': {
-                about: ['ลำดับที่ 1 คนไข้ที่มีค่าใช้จ่าย ADP Code = 32401 (nondrugitems.nhso_adp_code)', 'ลำดับที่ 2 ต้องเป็นคนไข้ที่ได้รับวินิจฉัย ICD10 = E110 – E119 (อันใดอันหนึ่งตามช่วงที่ระบุ)', 'ลำดับที่ 3 คนไข้กลุ่มสิทธิ UCS, WEL', 'ลำดับที่ 4 ต้องมีผล LAB ที่ Item Lab ผูกกับค่าใช้จ่าย ADP Code = 32401 ออกในแฟ้ม LABFU ฟิลด์ LABRESULT มีค่า และฟิลด์ LABTEST มีค่าเท่ากับ 05', '---', 'ลำดับ 1-3 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง', 'ลำดับ 4 เป็นผลตรวจ ดึงมาแสดงทั้งหมดแล้วบอกในคอลัมน์ "สิ่งที่ต้องแก้" ว่าไม่ผ่านเพราะอะไร — ไม่พบ Item Lab / LABRESULT ยังว่าง / LABTEST ไม่ใช่ 05', 'Tools ไม่แก้ลำดับ 4 ให้ เพราะผล LAB ต้องมาจากห้องแล็บจริง', 'เส้นทางข้อมูล: lab_head → lab_order → lab_items → nondrugitems (icode) และ lab_items → sys_lab_link (LABTEST)'],
+                about: ['ลำดับที่ 1 คนไข้ที่มีค่าใช้จ่าย ADP Code = 32401 (nondrugitems.nhso_adp_code)', 'ลำดับที่ 2 ต้องเป็นคนไข้ที่ได้รับวินิจฉัย ICD10 = E110 – E119 (อันใดอันหนึ่งตามช่วงที่ระบุ)', 'ลำดับที่ 3 คนไข้กลุ่มสิทธิ UCS, WEL', '---', 'ลำดับ 1-3 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง', 'วิสิตที่เข้าเงื่อนไขครบทั้ง 3 ข้อ ถือว่าสมบูรณ์ ไม่มีผลตรวจเพิ่มเติม', 'เดิมมีลำดับที่ 4 ตรวจผล LAB (LABRESULT ต้องมีค่า และ LABTEST = 05) — ตัดออกแล้วตามที่แจ้งเมื่อ 3 พ.ย. 2569', 'คอลัมน์ Item Lab / LABTEST / LABRESULT ยังแสดงไว้ให้ดูประกอบ แต่ไม่ได้ใช้ตัดสินสถานะแล้ว'],
                 endpoint: '/api/get-feeschedule-dm-remission',
                 title: '🩸 กองทุน DM REMISSION',
-                cond: 'ลำดับ 1: ADP 32401 · ลำดับ 2: ICD10 E110-E119 · ลำดับ 3: สิทธิ UCS/WEL · ลำดับ 4: ผล LAB ของ Item ที่ผูก ADP 32401 โดย LABRESULT มีค่า และ LABTEST = 05',
+                cond: 'ลำดับ 1: ADP 32401 · ลำดับ 2: ICD10 E110-E119 · ลำดับ 3: สิทธิ UCS/WEL',
                 canFilter: true
             },
             'opa-out-province': {
-                about: ['คนไทยเท่านั้น', 'สิทธิ UCS, WEL', 'สถานพยาบาลของสิทธิผู้ป่วย (hospmain/hospsub) ไม่ได้ตั้งอยู่ในจังหวัดเดียวกันกับหน่วยบริการที่เข้ารับการรักษา (hospcode)', 'ต้องมีค่าใช้จ่าย ADP Code = WALKIN และ ADP type ของ WALKIN เท่ากับ 5', 'ต้องไม่มี Project code ที่ ADP type เท่ากับ 5 อื่น ๆ นอกเหนือจาก WALKIN (ถ้ามีให้ Tools ลบออก)'],
+                about: ['คนไทยเท่านั้น', 'สิทธิ UCS, WEL', 'สถานพยาบาลของสิทธิผู้ป่วย (hospmain/hospsub) ไม่ได้ตั้งอยู่ในจังหวัดเดียวกันกับหน่วยบริการที่เข้ารับการรักษา (hospcode)', 'ต้องมีค่าใช้จ่าย ADP Code = WALKIN และ ADP type ของ WALKIN เท่ากับ 5', 'ต้องไม่มี Project code ที่ ADP type เท่ากับ 5 อื่น ๆ นอกเหนือจาก WALKIN (ถ้ามีให้ตัดออกจากกองทุน)', '---', 'ข้อสุดท้ายเปลี่ยนวิธีทำงานเมื่อ 3 พ.ย. 2569 — เดิมดึงมาแสดงแล้วให้ Tools ลบรายการนั้นออกจากฐานข้อมูล', 'ตอนนี้ไม่แตะฐานข้อมูลแล้ว วิสิตที่มี Project code ที่ ADP type 5 อื่น จะถูกตัดออกจากกองทุนไปเลย', 'จำนวนวิสิตที่ถูกตัดออกจะแจ้งไว้ในแถบสรุปใต้ชื่อกองทุน'],
                 endpoint: '/api/get-feeschedule-opa-out-province',
                 title: '🛣️ กองทุน OP Anywhere ต่างจังหวัด',
-                cond: 'สัญชาติไทย (99) · สิทธิ UCS/WEL · hospmain/hospsub อยู่คนละจังหวัดกับ รพ. · ต้องมี WALKIN ที่ ADP type 5',
-                cutWalkin: true,
-                cutEndpoint: '/api/delete-feeschedule-adp-type5-items',
-                cutNoun: 'Project code ที่ ADP type 5 (ที่ไม่ใช่ WALKIN)',
+                cond: 'สัญชาติไทย (99) · สิทธิ UCS/WEL · hospmain/hospsub อยู่คนละจังหวัดกับ รพ. · ต้องมี WALKIN ที่ ADP type 5 · ไม่มี Project code ที่ ADP type 5 อื่น',
                 canFilter: true
             },
             'opa-in-province': {
                 needsSetup: true,
                 setupKind: 'pttype',
-                about: ['คนไทยเท่านั้น', 'สิทธิ UCS, WEL', 'สถานพยาบาลของสิทธิผู้ป่วย (hospmain/hospsub) ตั้งอยู่ในจังหวัดเดียวกันกับหน่วยบริการที่เข้ารับการรักษา (hospcode)', 'ความเร่งด่วน 2 - 5 (ovst.pt_priority = pt_priority.id แล้วดู pt_priority.hos_guid = 1 หรือ 2 หรือ 3 หรือ 4)', 'ต้องมีค่าใช้จ่าย ADP Code = WALKIN และ ADP type ของ WALKIN เท่ากับ 5', 'ต้องไม่มี Project code ที่ ADP type = 5 อื่น ๆ นอกเหนือจาก WALKIN (ถ้ามีให้ Tools ลบออก)'],
+                about: ['คนไทยเท่านั้น', 'สิทธิ UCS, WEL', 'สถานพยาบาลของสิทธิผู้ป่วย (hospmain/hospsub) ตั้งอยู่ในจังหวัดเดียวกันกับหน่วยบริการที่เข้ารับการรักษา (hospcode)', 'ความเร่งด่วน 2 - 5 (ovst.pt_priority = pt_priority.id แล้วดู pt_priority.hos_guid = 1 หรือ 2 หรือ 3 หรือ 4)', 'ต้องมีค่าใช้จ่าย ADP Code = WALKIN และ ADP type ของ WALKIN เท่ากับ 5', 'ตรวจสอบว่ามีรายการที่มีค่าใช้จ่าย ADP Type = 5 นอกจาก ADP Code = WALKIN หรือไม่ ถ้ามีให้ตัดออกจากกองทุน', '---', 'ข้อสุดท้ายเพิ่มเมื่อ 3 พ.ย. 2569 — ไม่แตะฐานข้อมูล วิสิตที่มี Project code ที่ ADP type 5 อื่น จะถูกตัดออกจากกองทุนไปเลย', 'จำนวนวิสิตที่ถูกตัดออกจะแจ้งไว้ในแถบสรุปใต้ชื่อกองทุน'],
                 endpoint: '/api/get-feeschedule-opa-in-province',
                 title: '🏥 กองทุน OP Anywhere ในจังหวัด (นอก CUPs)',
-                cond: 'สัญชาติไทย (99) · สิทธิ UCS/WEL · hospmain/hospsub อยู่จังหวัดเดียวกับ รพ. · ความเร่งด่วน hos_guid 1-4 · ต้องมี WALKIN ที่ ADP type 5',
-                cutWalkin: true,
-                cutEndpoint: '/api/delete-feeschedule-adp-type5-items',
-                cutNoun: 'Project code ที่ ADP type 5 (ที่ไม่ใช่ WALKIN)',
+                cond: 'สัญชาติไทย (99) · สิทธิ UCS/WEL · hospmain/hospsub อยู่จังหวัดเดียวกับ รพ. · ความเร่งด่วน hos_guid 1-4 · ต้องมี WALKIN ที่ ADP type 5 · ไม่มี Project code ที่ ADP type 5 อื่น',
                 canFilter: true
             },
             'ca-oral': {
@@ -862,13 +912,13 @@
                 cutNoun: 'ADP WALKIN หรือ ER-EXT'
             },
             'ca-cancer': {
-                about: ['ลำดับที่ 1 ตรวจจาก Principal Diagnosis (ovstdiag.diagtype = 1) ที่เป็นรหัสมะเร็ง — นับ C00-C97 และ D00-D48 (ICD-10 บทเนื้องอกทั้งบท)', 'ลำดับที่ 2 ต้องเป็นคนไทย (patient.nationality = 99)', 'ลำดับที่ 3 ต้องเป็นคนไข้กลุ่มสิทธิ UCS, WEL', 'ลำดับที่ 4 แยกเป็น 4 กรณีตามบริการที่ได้รับในวิสิตนั้น', 'กรณีที่ 1 ฉายแสงอย่างเดียว (ADP Code ขึ้นต้นด้วย RTX) — ต้องมีวินิจฉัย Z510 และ ICD9 9925', 'กรณีที่ 2 เคมีบำบัดอย่างเดียว (รายการยาใน opitemrece ที่ตรงกับ drugitems ซึ่ง nhso_adp_type_id = 6) — ต้องมีวินิจฉัย Z511 และ ICD9 9224', 'กรณีที่ 3 มีทั้งฉายแสงและเคมีบำบัด — ต้องมีครบทั้ง Z510, Z511, ICD9 9925 และ 9224', 'กรณีที่ 4 มาพบแพทย์อย่างเดียว ไม่มีฉายแสงและเคมีบำบัด — ส่งเบิกกองทุน CANCER ได้เลย ถ้ามี Z510/Z511/9925/9224 ติดอยู่ถือว่าเกิน ลบออกได้', 'ลำดับที่ 5 ตรวจการลงทะเบียนคลินิกมะเร็ง จาก HN ในตาราง clinicmember ที่ clinicmember.clinic ตรงกับ clinic ซึ่ง hosxp_clinic_type_id = 7 — ยังไม่ลงทะเบียนจะขึ้น "ยังไม่ลงทะเบียนคลินิกมะเร็ง" · ลงทะเบียนแล้วแต่ไม่ได้ระบุ clinic_subtype_id จะขึ้น "ยังไม่ได้ระบุ Protocol" · ถ้าระบุแล้วจะแสดง clinic_subtype.nhso_cancer_type_code', 'ลำดับที่ 6 ต้องมีค่าใช้จ่าย ADP Code = CANCER — ถ้าไม่มี Tools คีย์เพิ่มลง opitemrece ให้ได้', 'ลำดับที่ 7 ต้องไม่มีค่าใช้จ่าย ADP Code = WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้', '---', 'ลำดับ 1-3 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง', 'ปุ่มปรับข้อมูลเลือกโหมดได้จาก dropdown: เพิ่มที่ขาด / ลบที่เกิน / ทำทั้งสองอย่าง', 'การลบทำเฉพาะใน ovstdiag ซึ่งเป็นที่เดียวกับที่ Tools เขียนลงไป ไม่แตะ doctor_operation เพราะเป็นบันทึกหัตถการของห้องตรวจ'],
+                about: ['ลำดับที่ 1 ตรวจจาก Principal Diagnosis (ovstdiag.diagtype = 1) ที่เป็นรหัสมะเร็ง — นับรหัสขึ้นต้นด้วย C ทั้งหมด และ D45, D471, D472, D473', 'ลำดับที่ 2 ต้องเป็นคนไทย (patient.nationality = 99)', 'ลำดับที่ 3 ต้องเป็นคนไข้กลุ่มสิทธิ UCS, WEL', 'ลำดับที่ 4 แยกเป็น 4 กรณีตามบริการที่ได้รับในวิสิตนั้น', 'กรณีที่ 1 ฉายแสงอย่างเดียว (ADP Code ขึ้นต้นด้วย RTX) — ต้องมีวินิจฉัย Z510 และ ICD9 9224', 'กรณีที่ 2 เคมีบำบัดอย่างเดียว (รายการยาใน opitemrece ที่ตรงกับ drugitems ซึ่ง nhso_adp_type_id = 6) — ต้องมีวินิจฉัย Z511 และ ICD9 9925', 'กรณีที่ 3 มีทั้งฉายแสงและเคมีบำบัด — ต้องมีครบทั้ง Z510, Z511, ICD9 9224 และ 9925', 'กรณีที่ 4 มาพบแพทย์อย่างเดียว ไม่มีฉายแสงและเคมีบำบัด — ส่งเบิกกองทุน CANCER ได้เลย ถ้ามี Z510/Z511/9925/9224 ติดอยู่ถือว่าเกิน ลบออกได้', 'ลำดับที่ 5 ตรวจการลงทะเบียนคลินิกมะเร็ง จาก HN ในตาราง clinicmember ที่ clinicmember.clinic ตรงกับ clinic ซึ่ง hosxp_clinic_type_id = 7 — ยังไม่ลงทะเบียนจะขึ้น "ยังไม่ลงทะเบียนคลินิกมะเร็ง" · ลงทะเบียนแล้วแต่ไม่ได้ระบุ clinic_subtype_id จะขึ้น "ยังไม่ได้ระบุ Protocol" · ถ้าระบุแล้วจะแสดง clinic_subtype.nhso_cancer_type_code', 'ลำดับที่ 6 ต้องมีค่าใช้จ่าย ADP Code = CANCER — ถ้าไม่มี Tools คีย์เพิ่มลง opitemrece ให้ได้', 'ลำดับที่ 7 ต้องมีค่าบริการผู้ป่วยนอก ADP Code = 55020 (ในเวลา) หรือ 55021 (นอกเวลา) อย่างใดอย่างหนึ่ง — ในเวลา/นอกเวลาดูจากตาราง visit_type เทียบกับ ovst.vsttime (visit_type = I คือในเวลา นอกนั้นนอกเวลา) ถ้าไม่มี Tools เพิ่มรายการราคา 50 บาทของรหัสที่ตรงช่วงเวลาให้ได้', 'ลำดับที่ 7 ต้องไม่มีค่าใช้จ่าย ADP Code = WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้', '---', 'ลำดับ 1-3 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง', 'ปุ่มปรับข้อมูลเลือกโหมดได้จาก dropdown: เพิ่มที่ขาด / ลบที่เกิน / ทำทั้งสองอย่าง', 'การลบทำเฉพาะใน ovstdiag ซึ่งเป็นที่เดียวกับที่ Tools เขียนลงไป ไม่แตะ doctor_operation เพราะเป็นบันทึกหัตถการของห้องตรวจ'],
                 endpoint: '/api/get-feeschedule-cancer',
                 title: '🎗️ กองทุน CA CANCER',
-                cond: 'ลำดับ 1: Principal Dx มะเร็ง C00-C97/D00-D48 · ลำดับ 2: สัญชาติไทย (99) · ลำดับ 3: สิทธิ UCS/WEL · ลำดับ 4: ตรวจตามกรณี RTX/เคมีบำบัด · ลำดับ 5: คลินิกมะเร็ง + Protocol · ลำดับ 6: ต้องมี ADP CANCER · ลำดับ 7: ต้องไม่มี WALKIN/ER-EXT',
+                cond: 'ลำดับ 1: Principal Dx มะเร็ง C ทั้งหมด + D45, D471-D473 · ลำดับ 2: สัญชาติไทย (99) · ลำดับ 3: สิทธิ UCS/WEL · ลำดับ 4: ตรวจตามกรณี RTX/เคมีบำบัด · ลำดับ 5: คลินิกมะเร็ง + Protocol · ลำดับ 6: ต้องมี ADP CANCER · ลำดับ 7: ต้องไม่มี WALKIN/ER-EXT',
                 canFilter: true,
                 fixEndpoint: '/api/add-feeschedule-cancer-fix',
-                fixNoun: 'วินิจฉัย Z510/Z511, ICD9 9925/9224 และ ADP CANCER',
+                fixNoun: 'วินิจฉัย Z510/Z511, ICD9 9224/9925, ADP CANCER และค่าบริการ OP',
                 fixBarText: 'วิสิตที่ต้องปรับข้อมูลให้ตรงกับกรณี',
                 fixButton: '🛠️ ปรับข้อมูลให้วิสิตที่เลือก',
                 fixChoice: {
@@ -1001,6 +1051,104 @@
                 cutEndpoint: '/api/delete-feeschedule-walkin-items',
                 cutNoun: 'ADP WALKIN หรือ ER-EXT'
             },
+            'herbal-drug': {
+                about: ['ลำดับที่ 1 คนไข้กลุ่มสิทธิ UCS, WEL',
+                        'ลำดับที่ 2 ต้องมีรายการยาที่ drugitems.sks_product_category_id อยู่ใน 3 หรือ 4',
+                        'ลำดับที่ 3 ต้องไม่มี ADP WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้',
+                        '---',
+                        'ลำดับ 1-2 เป็นเงื่อนไขคัดกรอง ไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง',
+                        'ลำดับ 3 เป็นผลตรวจ ติดธงไว้ให้เลือกแล้วกดปุ่มตัดออกได้',
+                        'เอกสารกองทุนนี้ไม่ได้กำหนดเรื่องสัญชาติ จึงไม่ได้กรองคนไทยออก',
+                        'คอลัมน์รายการค่าใช้จ่าย แสดงชื่อยาสมุนไพรที่เข้าเงื่อนไขในวิสิตนั้น'],
+                endpoint: '/api/get-feeschedule-simple', sub: 'herbal-drug',
+                title: '🌿 กองทุนยาสมุนไพร',
+                cond: 'ลำดับ 1: สิทธิ UCS/WEL · ลำดับ 2: มียาที่ sks_product_category_id IN (3,4) · ลำดับ 3: ต้องไม่มี WALKIN/ER-EXT',
+                canFilter: true,
+                cutWalkin: true,
+                cutEndpoint: '/api/delete-feeschedule-walkin-items',
+                cutNoun: 'ADP WALKIN หรือ ER-EXT'
+            },
+
+            'methadone': {
+                about: ['ลำดับที่ 1 เป็นคนไทยเท่านั้น (patient.nationality = 99)',
+                        'ลำดับที่ 2 คนไข้กลุ่มสิทธิ UCS, WEL',
+                        'ลำดับที่ 3 คนไข้มีรายการยาที่ drugitems.nhso_adp_code = HC07',
+                        'ลำดับที่ 4 เมื่อเข้าเงื่อนไขลำดับที่ 1 ถึง 3 แล้ว จึงตรวจต่อตามลำดับ 5 ถึง 8',
+                        'ลำดับที่ 5 ต้องมีวินิจฉัย F112 — ถ้าไม่มี Tools เติมลง ovstdiag ให้อัตโนมัติ',
+                        'ลำดับที่ 6 ต้องมี ICD9 9425 — ถ้าไม่มี Tools เติมลง ovstdiag ให้อัตโนมัติ',
+                        'ลำดับที่ 7 รวม qty ของรายการยาที่ drugitems.nhso_adp_code = HC07 แบบ group by HN ตามช่วงวันที่ที่เลือก แสดงในคอลัมน์ จำนวน ยา HC07 รวมต่อ HN (ตามช่วงวันที่ที่เลือก) · มีคอลัมน์จำนวนในวิสิตนั้นให้ดูคู่กันด้วย',
+                        'ลำดับที่ 8 ต้องไม่มี ADP Code = WALKIN, ER-EXT, SPECC ที่ VN ที่มารับบริการในช่วงวันที่ที่เลือก — ถ้ามี Tools ตัดออกให้อัตโนมัติ',
+                        '---',
+                        'ลำดับ 1-3 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง',
+                        'ลำดับ 5-8 เป็นผลตรวจ ดึงมาแสดงทั้งหมดแล้วติดธงไว้ที่คอลัมน์ สถานะ / สิ่งที่ต้องแก้',
+                        'ลำดับที่ 7 เป็นข้อมูลประกอบ ไม่ได้ใช้ตัดสินว่าวิสิตสมบูรณ์หรือไม่ · ค่ารวมต่อ HN จะซ้ำกันทุกวิสิตของ HN เดียวกัน เพราะเป็นยอดรวมของทั้งช่วงวันที่',
+                        'ปรับเงื่อนไขชุดนี้เมื่อ 3 พ.ย. 2569 — ลำดับ 3 เดิมไปค้นรหัส HC07 ที่ตาราง nondrugitems ตอนนี้ย้ายมาค้นที่ drugitems ตามสเปก · ลำดับ 7 เดิมยังไม่ได้ทำ · ลำดับ 8 เดิมยังไม่มี SPECC'],
+                endpoint: '/api/get-feeschedule-simple', sub: 'methadone',
+                title: '💊 กองทุนค่าสารเมทาโดน (Methadone)',
+                cond: 'ลำดับ 1: สัญชาติไทย (99) · ลำดับ 2: สิทธิ UCS/WEL · ลำดับ 3: ยา HC07 (drugitems) · ลำดับ 5: ต้องมี F112 · ลำดับ 6: ต้องมี ICD9 9425 · ลำดับ 7: รวมจำนวนยาต่อ HN · ลำดับ 8: ต้องไม่มี WALKIN/ER-EXT/SPECC',
+                fixEndpoint: '/api/add-feeschedule-simple-missing',
+                fixNoun: 'วินิจฉัย F112 และ ICD9 9425 ลง ovstdiag',
+                canFilter: true,
+                cutWalkin: true,
+                // ใช้ปุ่มตัดของกองทุนคัดกรอง เพราะรหัสที่ห้ามมีของกองทุนนี้มี SPECC เพิ่ม
+                cutEndpoint: '/api/delete-feeschedule-simple-cut',
+                cutNoun: 'ADP WALKIN, ER-EXT หรือ SPECC'
+            },
+
+            'telemedicine': {
+                about: ['ลำดับที่ 1 ต้องมีค่าใช้จ่าย ADP Code = TELMED',
+                        'ลำดับที่ 2 เป็นคนไทยเท่านั้น (patient.nationality = 99)',
+                        'ลำดับที่ 3 คนไข้กลุ่มสิทธิ UCS, WEL',
+                        'ลำดับที่ 4 ต้องเป็นคนไข้กลุ่ม NCDs อย่างใดอย่างหนึ่ง: E110-E149 / I10, I100-I159 / I600-I698 / J430-J439 / J440-J449',
+                        'ลำดับที่ 6 ต้องไม่มี ADP WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้',
+                        '---',
+                        'ลำดับ 1-4 เป็นเงื่อนไขคัดกรอง ไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง'],
+                endpoint: '/api/get-feeschedule-simple', sub: 'telemedicine',
+                title: '📱 กองทุนบริการแพทย์ทางไกล (Telemedicine)',
+                cond: 'ลำดับ 1: ADP TELMED · ลำดับ 2: สัญชาติไทย (99) · ลำดับ 3: สิทธิ UCS/WEL · ลำดับ 4: กลุ่ม NCDs · ลำดับ 6: ต้องไม่มี WALKIN/ER-EXT',
+                canFilter: true,
+                cutWalkin: true,
+                cutEndpoint: '/api/delete-feeschedule-walkin-items',
+                cutNoun: 'ADP WALKIN หรือ ER-EXT'
+            },
+
+            'clopidogrel': {
+                about: ['ลำดับที่ 1 ต้องมียา Clopidogrel ในวิสิต — ดูจาก icode ใน drugitems ที่ผูกชื่อพ้องไว้ที่ drugitems_synonym.synonym_name = CLOPIDOGREL-HC07',
+                        'ลำดับที่ 2 เป็นคนไทยเท่านั้น (patient.nationality = 99)',
+                        'ลำดับที่ 3 คนไข้กลุ่มสิทธิ UCS, WEL',
+                        'ลำดับที่ 5 ต้องไม่มี ADP WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้',
+                        '---',
+                        'ลำดับ 1-3 เป็นเงื่อนไขคัดกรอง ไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง',
+                        'คอลัมน์รายการค่าใช้จ่าย แสดงชื่อยาที่ผูกชื่อพ้องนี้ไว้'],
+                endpoint: '/api/get-feeschedule-simple', sub: 'clopidogrel',
+                title: '💊 กองทุนยา Clopidogrel',
+                cond: 'ลำดับ 1: มียาที่ผูก synonym CLOPIDOGREL-HC07 · ลำดับ 2: สัญชาติไทย (99) · ลำดับ 3: สิทธิ UCS/WEL · ลำดับ 5: ต้องไม่มี WALKIN/ER-EXT',
+                canFilter: true,
+                cutWalkin: true,
+                cutEndpoint: '/api/delete-feeschedule-walkin-items',
+                cutNoun: 'ADP WALKIN หรือ ER-EXT'
+            },
+
+            'out-lab': {
+                about: ['ลำดับที่ 1 ต้องมีค่าใช้จ่าย ADP Code = SPECC',
+                        'ลำดับที่ 2 เป็นคนไทยเท่านั้น (patient.nationality = 99)',
+                        'ลำดับที่ 3 คนไข้กลุ่มสิทธิ UCS, WEL',
+                        'ลำดับที่ 4 ต้องเป็นคนไข้กลุ่ม NCDs อย่างใดอย่างหนึ่ง: E110-E149 / I10, I100-I159 / I600-I698 / J430-J439 / J440-J449',
+                        'ลำดับที่ 4 (ต่อ) ต้องมีวินิจฉัยร่วม Z017 — ถ้าไม่มี Tools เติมลง ovstdiag ให้ได้',
+                        'ลำดับที่ 5 ต้องไม่มี ADP WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้',
+                        '---',
+                        'กลุ่ม NCDs เป็นเงื่อนไขคัดกรอง ส่วน Z017 ทำเป็นผลตรวจ จะได้เห็นว่าใครยังขาดและเติมให้ได้'],
+                endpoint: '/api/get-feeschedule-simple', sub: 'out-lab',
+                title: '🧪 กองทุนบริการเก็บสิ่งส่งตรวจ (Out Lab)',
+                cond: 'ลำดับ 1: ADP SPECC · ลำดับ 2: สัญชาติไทย (99) · ลำดับ 3: สิทธิ UCS/WEL · ลำดับ 4: กลุ่ม NCDs + ต้องมี Z017 · ลำดับ 5: ต้องไม่มี WALKIN/ER-EXT',
+                fixEndpoint: '/api/add-feeschedule-simple-missing',
+                fixNoun: 'วินิจฉัยร่วม Z017 ลง ovstdiag',
+                canFilter: true,
+                cutWalkin: true,
+                cutEndpoint: '/api/delete-feeschedule-walkin-items',
+                cutNoun: 'ADP WALKIN หรือ ER-EXT'
+            },
+
             'acupuncture-stroke': {
                 about: ['ลำดับที่ 1 ต้องเป็นคนไข้กลุ่มสิทธิ UCS, WEL', 'ลำดับที่ 2 ต้องเป็นคนไทย (patient.nationality = 99)', 'ลำดับที่ 3 ต้องมีค่าใช้จ่าย ADP Code = 58001', 'ลำดับที่ 4 ต้องมีวินิจฉัย I60 - I69 (อันใดอันหนึ่งตามช่วง) — ถ้าไม่มี เลือกได้ 2 ทาง: เติมวินิจฉัยที่ขาด (เลือกรหัสจาก dropdown ข้างปุ่มเพิ่ม) หรือกดปุ่มสีน้ำตาลเพื่อถอดค่าใช้จ่าย ADP 58001 ออกจากวิสิตนั้น จะได้ไม่ถูกส่งเบิก', 'ลำดับที่ 5 ต้องมีวินิจฉัย U78110 - U78117 (อันใดอันหนึ่งตามช่วง) — ถ้าไม่มี Tools เติมให้ได้ เลือกรหัสจาก dropdown ข้างปุ่มเพิ่ม', 'ลำดับที่ 6 ต้องมี ICD10TM = 9991801 หรือ 9991810 หรือ 9991811 หรือ 9021801 หรือ 9031801 — อ่านจากค่าใช้จ่าย icode ที่ ADP code = 58001 ใน nondrugitems ไปหาหัตถการในตาราง er_oper_code แล้วดึงฟิลด์ icd10tm มาแสดง ถ้าไม่มีจะขึ้นว่า "ตรวจสอบข้อมูล ICD10TM"', 'ลำดับที่ 7 ต้องไม่มีค่าใช้จ่าย ADP Code = WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้', '---', 'ลำดับ 1-3 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง', 'ลำดับ 4, 5 และ 7 Tools แก้ให้ได้ · ลำดับ 6 แจ้งอย่างเดียว ต้องไปผูก ICD10TM ให้หัตถการในโปรแกรมหลักเอง', 'ปุ่มลบ ADP 58001 ใช้รายการที่ติ๊กไว้ในคอลัมน์ "เพิ่ม" ชุดเดียวกัน และจะถอดให้เฉพาะวิสิตที่ยังมีวินิจฉัยขาดอยู่จริงเท่านั้น'],
                 endpoint: '/api/get-feeschedule-simple', sub: 'acupuncture-stroke',
@@ -1039,21 +1187,154 @@
                 cutNoun: 'ADP WALKIN หรือ ER-EXT'
             },
             'palliative': {
-                about: ['ลำดับที่ 1 ต้องเป็นคนไข้กลุ่มสิทธิ UCS, WEL', 'ลำดับที่ 2 ต้องเป็นคนไทย (patient.nationality = 99)', 'ลำดับที่ 3 ต้องมีค่าใช้จ่าย ADP Code = 55911 และ Cons01 ครบทั้ง 2 รายการ — มีรายการใดรายการหนึ่งจะถูกดึงมาแสดง แล้ว Tools เพิ่มรายการที่ขาดลง opitemrece ให้ได้', 'ลำดับที่ 4 ต้องมี Diagnosis ร่วม คือ Z515 และ Z718 ครบทั้ง 2 รายการ — ขาดตัวไหน Tools เติมลง ovstdiag ให้ได้', 'ลำดับที่ 5 ค่าใช้จ่ายที่ต้องมาคู่กับ ICD9 ตรวจเฉพาะวิสิตที่มีฝั่งใดฝั่งหนึ่งอยู่แล้ว', '   เงื่อนไขที่ 1 ADP Code = 52321 ต้องมี ICD9 9396 ร่วมด้วย — ขาดฝั่งไหน Tools เติมฝั่งนั้นให้', '   เงื่อนไขที่ 2 ADP Code = 55811 หรือ 55812 ต้องมี ICD9 9357 ร่วมด้วย — ถ้าขาดฝั่ง ADP เลือกรหัสที่จะลงจาก dropdown ข้างปุ่มเพิ่ม', 'ลำดับที่ 6 ต้องไม่มีค่าใช้จ่าย ADP Code = WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้', '---', 'ลำดับ 1-3 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง (ลำดับ 3 ขอแค่มีรายการใดรายการหนึ่ง)', 'ลำดับ 3-6 เป็นผลตรวจ ดึงมาแสดงทั้งหมดแล้วติดธงไว้ที่คอลัมน์ สถานะ / สิ่งที่ต้องแก้', 'ลำดับที่ 5 ถ้าไม่มีทั้ง ADP และ ICD9 ถือว่าไม่ใช่บริการกลุ่มนั้น จึงไม่ตรวจ', 'ICD9 ตรวจจากทั้ง doctor_operation.icd9 และ ovstdiag.icd10 · ตอนเติมจะเขียนลง ovstdiag'],
+                about: ['ฐาน ต้องเป็นคนไข้กลุ่มสิทธิ UCS, WEL และเป็นคนไทย (patient.nationality = 99)', 'ลำดับที่ 1 จะต้องมีค่าใช้จ่าย ADP Code = Cons01 และ Eva001 — มีรายการใดรายการหนึ่งจะถูกดึงมาแสดง แล้ว Tools เติมรายการที่ขาดให้', 'ลำดับที่ 2 เมื่อเข้าเงื่อนไขลำดับที่ 1 แล้ว ต้องมีวินิจฉัย Z515 และ Z718 — มีรายการใดรายการหนึ่ง Tools เติมรายการที่ขาดให้', 'ลำดับที่ 3 ถ้ามีค่าใช้จ่าย ADP Code = 52321 ระบบเปลี่ยนเป็น PALOC ให้ และต้องมี ICD9 = 9396 ถ้าไม่มี Tools เติมให้', 'ลำดับที่ 4 ถ้ามีค่าใช้จ่าย ADP Code = 55811 หรือ 55812 ระบบเปลี่ยนเป็น PALDS ให้ และต้องมี ICD9 = 9357 หรือ 9356 ถ้าไม่มีทั้งคู่ Tools เติม 9357 ให้', 'ลำดับที่ 5 จะต้องมีค่าใช้จ่าย ADP Code = 30001 ถ้าไม่มี Tools เติมให้ · และรายการ 30001 ที่ออกในแฟ้ม ADP ต้องมีข้อมูล LMP มาแสดง อ่านจาก opdscreen.lmp_date ของวิสิตนั้น ถ้าว่าง ให้ระบุวันที่ในช่อง LMP แล้วกดปุ่มบันทึก LMP ระบบจะอัพเดท opdscreen.lmp_date ตาม vn ที่เลือก', 'ลำดับที่ 6 ตรวจว่ามีรายการยา MORPHINE หรือไม่ — ดูจาก drugitems.nhso_adp_code ที่มีค่า M0001 ถึง M0015 แสดงในคอลัมน์ว่า มี / ไม่มี', 'ลำดับที่ 7 ต้องไม่มีค่าใช้จ่าย ADP Code = ER-EXT หรือ WALKIN — ถ้าพบ Tools ตัดออกให้', '---', 'ฐานกับลำดับ 1 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง (ลำดับ 1 ขอแค่มีรายการใดรายการหนึ่ง)', 'ลำดับ 1-7 เป็นผลตรวจ ดึงมาแสดงทั้งหมดแล้วติดธงไว้ที่คอลัมน์ สถานะ / สิ่งที่ต้องแก้', 'ลำดับ 3-4 ตรวจเฉพาะวิสิตที่มีรหัสเดิมหรือรหัสใหม่อยู่แล้ว ไม่มีทั้งคู่ถือว่าไม่ใช่บริการกลุ่มนั้น จึงไม่ตรวจ', 'การเปลี่ยนรหัสของลำดับ 3-4 เปลี่ยนที่ opitemrece.icode ให้ชี้ไปรายการของรหัสใหม่ จำนวนกับราคาที่คีย์ไว้คงเดิม', 'ลำดับที่ 6 เป็นข้อมูลประกอบ ไม่ได้ใช้ตัดสินว่าวิสิตสมบูรณ์หรือไม่', 'ICD9 ตรวจจากทั้ง doctor_operation.icd9 และ ovstdiag.icd10 · ตอนเติมจะเขียนลง ovstdiag', 'ปรับเงื่อนไขชุดนี้เมื่อ 3 พ.ย. 2569 — เดิมลำดับ 1 ใช้ ADP 55911 + Cons01 และไม่มีการเปลี่ยนรหัส / ADP 30001 / LMP / MORPHINE'],
                 endpoint: '/api/get-feeschedule-palliative',
                 title: '🕊️ กองทุนบริการประคับประคอง (Palliative care)',
-                cond: 'ลำดับ 1: สิทธิ UCS/WEL · ลำดับ 2: สัญชาติไทย (99) · ลำดับ 3: ADP 55911 + Cons01 ครบทั้งคู่ · ลำดับ 4: ต้องมี Z515 + Z718 · ลำดับ 5: ADP 52321↔ICD9 9396 และ ADP 55811/55812↔ICD9 9357 · ลำดับ 6: ต้องไม่มี WALKIN/ER-EXT',
+                cond: 'ฐาน: สิทธิ UCS/WEL + คนไทย (99) · ลำดับ 1: ADP Cons01 + Eva001 · ลำดับ 2: Z515 + Z718 · ลำดับ 3: 52321→PALOC + ICD9 9396 · ลำดับ 4: 55811/55812→PALDS + ICD9 9357/9356 · ลำดับ 5: ADP 30001 + LMP · ลำดับ 6: ยา MORPHINE · ลำดับ 7: ต้องไม่มี WALKIN/ER-EXT',
                 canFilter: true,
                 fixEndpoint: '/api/add-feeschedule-palliative-missing',
-                fixNoun: 'ADP 55911/Cons01 ลง opitemrece และวินิจฉัย Z515/Z718 กับ ICD9 ตามเงื่อนไข ลง ovstdiag',
+                fixBarText: 'วิสิตที่ต้องให้ Tools แก้ไข',
+                fixButton: '🛠️ แก้ไขให้วิสิตที่เลือก (เพิ่ม / เปลี่ยนรหัส)',
+                fixNoun: 'ADP Cons01/Eva001/30001 ลง opitemrece · วินิจฉัย Z515/Z718 กับ ICD9 ลง ovstdiag · เปลี่ยนรหัส 52321→PALOC และ 55811/55812→PALDS ที่ opitemrece.icode',
+                // ลำดับที่ 5 — LMP ต้องกรอกวันที่เอง จึงแยกเป็นปุ่มของตัวเองในแถบเดียวกัน
+                fixExtra: {
+                    kind: 'date',
+                    key: 'lmpDate',
+                    label: 'LMP:',
+                    button: '📅 บันทึก LMP ให้วิสิตที่เลือก',
+                    endpoint: '/api/update-feeschedule-palliative-lmp',
+                    noun: 'LMP (opdscreen.lmp_date)'
+                },
+                cutWalkin: true,
+                cutEndpoint: '/api/delete-feeschedule-walkin-items',
+                cutNoun: 'ADP WALKIN หรือ ER-EXT'
+            },
+            'anc-visit': {
+                about: ['ลำดับที่ 1 ต้องมีค่าใช้จ่าย ADP Code = 30010 หรือ 30011 หรือ 30012 หรือ 30013 (อันใดอันหนึ่ง)', 'ลำดับที่ 2 ต้องเป็นคนไทย (patient.nationality = 99)', 'ลำดับที่ 3 ต้องเป็นผู้หญิง (patient.sex = 2)', 'ลำดับที่ 4 ต้องเป็นคนไข้กลุ่มสิทธิ UC, ข้าราชการ, ประกันสังคม (UCS, WEL, OFC, SSS)', 'ลำดับที่ 5 ต้องมีวินิจฉัย Z340 หรือ Z348 หรือ Z350 - Z359 (อันใดอันหนึ่งตามช่วง) — ถ้าไม่มี กดปุ่มแก้ไขวินิจฉัย แล้วระบุรหัสที่จะลงในหน้าต่างที่ขึ้นมา', 'ลำดับที่ 6 ห้ามมีรายการ ADP Code 30012 และ 30013 คู่กันใน Visit เดียวกัน ให้มีอย่างใดอย่างหนึ่ง — ถ้าพบคู่กัน เลือกรหัสที่จะตัดจาก dropdown ข้างปุ่มตัด แล้วกดตัดรายการที่เลือก', 'ลำดับที่ 7 ต้องไม่มีค่าใช้จ่าย ADP Code = WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้', '---', 'ลำดับ 1-4 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง', 'ลำดับ 5-7 แก้ไขได้ จึงดึงมาแสดงทั้งหมดแล้วติดธงไว้ที่คอลัมน์ สถานะ / สิ่งที่ต้องแก้', 'ลำดับที่ 6 ติดธงเฉพาะวิสิตที่มีครบทั้ง 30012 และ 30013 · วิสิตที่มีตัวเดียวถือว่าถูกต้อง จะไม่ถูกแตะ'],
+                endpoint: '/api/get-feeschedule-simple', sub: 'anc-visit',
+                title: '🤰 กองทุนฝากครรภ์ (ANC)',
+                cond: 'ลำดับ 1: ADP 30010-30013 · ลำดับ 2: สัญชาติไทย (99) · ลำดับ 3: เพศหญิง · ลำดับ 4: สิทธิ UCS/WEL/OFC/SSS · ลำดับ 5: ต้องมี Z340/Z348/Z350-Z359 · ลำดับ 6: ห้ามมี 30012 กับ 30013 คู่กัน · ลำดับ 7: ต้องไม่มี WALKIN/ER-EXT',
+                fixNoun: 'วินิจฉัยฝากครรภ์ ลง ovstdiag',
                 fixChoice: [{
-                    key: 'palAdp5581',
-                    label: 'ลำดับ 5 เงื่อนไข 2 ถ้าขาด ADP ให้ลง:',
+                    key: 'pickCode',
+                    label: 'ลำดับ 5 ลงวินิจฉัย:',
                     options: [
-                        { value: '55811', label: '55811' },
-                        { value: '55812', label: '55812' }
+                        { value: 'Z340', label: 'Z340' },
+                        { value: 'Z348', label: 'Z348' },
+                        { value: 'Z350', label: 'Z350' },
+                        { value: 'Z351', label: 'Z351' },
+                        { value: 'Z352', label: 'Z352' },
+                        { value: 'Z353', label: 'Z353' },
+                        { value: 'Z354', label: 'Z354' },
+                        { value: 'Z355', label: 'Z355' },
+                        { value: 'Z356', label: 'Z356' },
+                        { value: 'Z357', label: 'Z357' },
+                        { value: 'Z358', label: 'Z358' },
+                        { value: 'Z359', label: 'Z359' }
                     ]
                 }],
+                canFilter: true,
+                fixEndpoint: '/api/add-feeschedule-simple-missing',
+                fixPopup: true,
+                fixButton: '✏️ แก้ไขวินิจฉัยให้วิสิตที่เลือก',
+                cutWalkin: true,
+                // ปุ่มตัดของเมนูนี้ทำสองอย่าง: ตัด WALKIN/ER-EXT และตัดรหัสที่ซ้ำกัน
+                // ให้เหลืออย่างใดอย่างหนึ่ง (เลือกรหัสที่จะตัดจาก dropdown ข้างปุ่ม)
+                cutEndpoint: '/api/delete-feeschedule-simple-cut',
+                cutNoun: 'ADP WALKIN/ER-EXT หรือ 30012 กับ 30013 ที่ซ้ำกัน',
+                cutChoice: [{
+                    key: 'cutPick',
+                    label: 'ลำดับ 6 ถ้าซ้ำกัน ให้ตัด:',
+                    options: [
+                        { value: '30012', label: '30012' },
+                        { value: '30013', label: '30013' }
+                    ]
+                }]
+            },
+            'pregnancy-test': {
+                about: ['ลำดับที่ 1 ต้องมีค่าใช้จ่าย ADP Code = 30014 (เบิกได้ไม่เกิน 4 ครั้ง/ปีปฏิทิน)', 'ลำดับที่ 2 ต้องเป็นคนไทย (patient.nationality = 99)', 'ลำดับที่ 3 ต้องเป็นผู้หญิง (patient.sex = 2)', 'ลำดับที่ 4 ต้องเป็นคนไข้กลุ่มสิทธิ UC, ข้าราชการ, ประกันสังคม (UCS, WEL, OFC, SSS)', 'ลำดับที่ 5 ต้องมีวินิจฉัย Z320 หรือ Z321 — ถ้าไม่มี กดปุ่มแก้ไขวินิจฉัย แล้วระบุรหัสที่จะลงในหน้าต่างที่ขึ้นมา', 'ลำดับที่ 6 ต้องไม่มีค่าใช้จ่าย ADP Code = WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้', '---', 'ลำดับ 1-4 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง', 'เพดาน 4 ครั้ง/ปี นับจากจำนวนวิสิตของ HN เดียวกันที่มี ADP 30014 ในปีปฏิทินเดียวกัน วิสิตที่เกินจะติดธงไว้ที่คอลัมน์ สิ่งที่ต้องแก้'],
+                endpoint: '/api/get-feeschedule-simple', sub: 'pregnancy-test',
+                title: '🧪 กองทุนทดสอบการตั้งครรภ์',
+                cond: 'ลำดับ 1: ADP 30014 (ไม่เกิน 4 ครั้ง/ปี) · ลำดับ 2: สัญชาติไทย (99) · ลำดับ 3: เพศหญิง · ลำดับ 4: สิทธิ UCS/WEL/OFC/SSS · ลำดับ 5: ต้องมี Z320/Z321 · ลำดับ 6: ต้องไม่มี WALKIN/ER-EXT',
+                fixNoun: 'วินิจฉัย Z320/Z321 ลง ovstdiag',
+                fixChoice: [{
+                    key: 'pickCode',
+                    label: 'ลำดับ 5 ลงวินิจฉัย:',
+                    options: [
+                        { value: 'Z320', label: 'Z320' },
+                        { value: 'Z321', label: 'Z321' }
+                    ]
+                }],
+                canFilter: true,
+                fixEndpoint: '/api/add-feeschedule-simple-missing',
+                fixPopup: true,
+                fixButton: '✏️ แก้ไขวินิจฉัยให้วิสิตที่เลือก',
+                cutWalkin: true,
+                cutEndpoint: '/api/delete-feeschedule-walkin-items',
+                cutNoun: 'ADP WALKIN หรือ ER-EXT'
+            },
+            'fit-test': {
+                about: ['ลำดับที่ 1 ต้องมีค่าใช้จ่าย ADP Code = 90005', 'ลำดับที่ 2 ต้องเป็นคนไทย (patient.nationality = 99)', 'ลำดับที่ 3 ต้องเป็นคนไข้อายุ 50 - 70 ปี (คิด ณ วันรับบริการ)', 'ลำดับที่ 4 ต้องเป็นคนไข้กลุ่มสิทธิ UC, ข้าราชการ, ประกันสังคม (UCS, WEL, OFC, SSS)', 'ลำดับที่ 5 ต้องมีวินิจฉัย Z121 — ถ้าไม่มี กดปุ่มแก้ไขวินิจฉัย แล้วยืนยันรหัสในหน้าต่างที่ขึ้นมา', 'ลำดับที่ 6 ต้องไม่มีค่าใช้จ่าย ADP Code = WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้', '---', 'ลำดับ 1-4 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง', 'ลำดับ 5-6 แก้ไขได้ จึงดึงมาแสดงทั้งหมดแล้วติดธงไว้ที่คอลัมน์ สถานะ / สิ่งที่ต้องแก้'],
+                endpoint: '/api/get-feeschedule-simple', sub: 'fit-test',
+                title: '🧫 กองทุนคัดกรองมะเร็งลำไส้ใหญ่และลำไส้ตรง (Fit test)',
+                cond: 'ลำดับ 1: ADP 90005 · ลำดับ 2: สัญชาติไทย (99) · ลำดับ 3: อายุ 50-70 ปี · ลำดับ 4: สิทธิ UCS/WEL/OFC/SSS · ลำดับ 5: ต้องมี Z121 · ลำดับ 6: ต้องไม่มี WALKIN/ER-EXT',
+                fixNoun: 'วินิจฉัย Z121 ลง ovstdiag',
+                canFilter: true,
+                fixEndpoint: '/api/add-feeschedule-simple-missing',
+                fixPopup: true,
+                fixButton: '✏️ แก้ไขวินิจฉัยให้วิสิตที่เลือก',
+                cutWalkin: true,
+                cutEndpoint: '/api/delete-feeschedule-walkin-items',
+                cutNoun: 'ADP WALKIN หรือ ER-EXT'
+            },
+            'pnc': {
+                about: ['ลำดับที่ 1 ต้องมีค่าใช้จ่าย ADP Code = 30015 หรือ 30016 (อย่างใดอย่างหนึ่ง หรือมีทั้งคู่)', 'ลำดับที่ 2 ต้องเป็นคนไทย (patient.nationality = 99)', 'ลำดับที่ 3 ต้องเป็นผู้หญิงเท่านั้น (patient.sex = 2)', 'ลำดับที่ 4 ต้องเป็นคนไข้กลุ่มสิทธิ UC, ข้าราชการ, ประกันสังคม (UCS, WEL, OFC, SSS)', 'ลำดับที่ 5 ต้องมีวินิจฉัย Z392 หรือ Z391 — ถ้าไม่มี กดปุ่มแก้ไขวินิจฉัย แล้วระบุรหัสที่จะลงในหน้าต่างที่ขึ้นมา', 'ลำดับที่ 6 ต้องไม่มีค่าใช้จ่าย ADP Code = WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้', '---', 'ลำดับ 1-4 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง', 'ลำดับ 5-6 แก้ไขได้ จึงดึงมาแสดงทั้งหมดแล้วติดธงไว้ที่คอลัมน์ สถานะ / สิ่งที่ต้องแก้'],
+                endpoint: '/api/get-feeschedule-simple', sub: 'pnc',
+                title: '👶 กองทุนการตรวจหลังคลอด (PNC)',
+                cond: 'ลำดับ 1: ADP 30015/30016 · ลำดับ 2: สัญชาติไทย (99) · ลำดับ 3: เพศหญิง · ลำดับ 4: สิทธิ UCS/WEL/OFC/SSS · ลำดับ 5: ต้องมี Z392/Z391 · ลำดับ 6: ต้องไม่มี WALKIN/ER-EXT',
+                fixNoun: 'วินิจฉัย Z392/Z391 ลง ovstdiag',
+                fixChoice: [{
+                    key: 'pickCode',
+                    label: 'ลำดับ 5 ลงวินิจฉัย:',
+                    options: [
+                        { value: 'Z392', label: 'Z392' },
+                        { value: 'Z391', label: 'Z391' }
+                    ]
+                }],
+                canFilter: true,
+                fixEndpoint: '/api/add-feeschedule-simple-missing',
+                fixPopup: true,
+                fixButton: '✏️ แก้ไขวินิจฉัยให้วิสิตที่เลือก',
+                cutWalkin: true,
+                cutEndpoint: '/api/delete-feeschedule-walkin-items',
+                cutNoun: 'ADP WALKIN หรือ ER-EXT'
+            },
+            'unsafe-abortion': {
+                about: ['ลำดับที่ 1 ต้องมีค่าใช้จ่าย ADP Code = OB022 หรือ AB001 หรือ AB002 หรือ AB003 (อย่างใดอย่างหนึ่ง หรือมีมากกว่าหนึ่ง)', 'ลำดับที่ 2 ต้องเป็นคนไทย (patient.nationality = 99)', 'ลำดับที่ 3 ต้องเป็นคนไข้กลุ่มสิทธิ UC, ข้าราชการ, ประกันสังคม (UCS, WEL, OFC, SSS)', 'ลำดับที่ 4 ต้องมีวินิจฉัย O040 - O049 (อันใดอันหนึ่งตามช่วง) — ถ้าไม่มี กดปุ่มแก้ไขวินิจฉัย แล้วระบุรหัสที่จะลงในหน้าต่างที่ขึ้นมา', 'ลำดับที่ 5 เฉพาะวิสิตที่มีค่าใช้จ่าย ADP AB003 จะต้องมี ICD9 = 6951 ร่วมด้วย — วิสิตที่มีแต่ OB022 จะขึ้นว่า "ไม่ต้องตรวจ"', 'ลำดับที่ 6 ต้องไม่มีค่าใช้จ่าย ADP Code = WALKIN หรือ ER-EXT — ถ้ามี Tools ลบออกให้ได้', '---', 'ลำดับ 1-3 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง', 'ICD9 ตรวจจากทั้ง doctor_operation.icd9 และ ovstdiag.icd10 · ตอนเติมจะเขียนลง ovstdiag'],
+                endpoint: '/api/get-feeschedule-simple', sub: 'unsafe-abortion',
+                title: '🩹 กองทุนป้องกันการยุติการตั้งครรภ์ที่ไม่ปลอดภัย',
+                cond: 'ลำดับ 1: ADP OB022/AB001/AB002/AB003 · ลำดับ 2: สัญชาติไทย (99) · ลำดับ 3: สิทธิ UCS/WEL/OFC/SSS · ลำดับ 4: ต้องมี O040-O049 · ลำดับ 5: มี AB003 ต้องมี ICD9 6951 · ลำดับ 6: ต้องไม่มี WALKIN/ER-EXT',
+                fixNoun: 'วินิจฉัย O04x และ ICD9 6951 ลง ovstdiag',
+                fixButton: '✏️ แก้ไขวินิจฉัย / ICD9 ให้วิสิตที่เลือก',
+                fixChoice: [{
+                    key: 'pickCode',
+                    label: 'ลำดับ 4 ลงวินิจฉัย:',
+                    options: [
+                        { value: 'O040', label: 'O040' },
+                        { value: 'O041', label: 'O041' },
+                        { value: 'O042', label: 'O042' },
+                        { value: 'O043', label: 'O043' },
+                        { value: 'O044', label: 'O044' },
+                        { value: 'O045', label: 'O045' },
+                        { value: 'O046', label: 'O046' },
+                        { value: 'O047', label: 'O047' },
+                        { value: 'O048', label: 'O048' },
+                        { value: 'O049', label: 'O049' }
+                    ]
+                }],
+                canFilter: true,
+                fixEndpoint: '/api/add-feeschedule-simple-missing',
+                fixPopup: true,
                 cutWalkin: true,
                 cutEndpoint: '/api/delete-feeschedule-walkin-items',
                 cutNoun: 'ADP WALKIN หรือ ER-EXT'
@@ -1133,6 +1414,10 @@
         // sel เก็บ VN ที่ติ๊กไว้ข้ามหน้า จะได้ไม่หายเวลาเปลี่ยนหน้า
         window.tbl = { rows: [], title: '', subtitle: '', opts: {}, page: 1, size: 20, sel: {}, filter: 'all' };
 
+        // บางฟังก์ชันในหน้านี้ประกาศ esc ไว้ใช้เองภายใน (var esc = tblEsc)
+        // ตัวนี้เป็นตัวสำรองระดับไฟล์ กันกรณีเรียก esc จากนอกฟังก์ชันพวกนั้น
+        function esc(v) { return tblEsc(v); }
+
         function tblEsc(v) {
             if (v === null || v === undefined) return '';
             return String(v).replace(/[&<>"]/g, function (c) {
@@ -1193,9 +1478,11 @@
             return ok ? v : fc.options[0].value;
         }
 
-        // กองทุนหนึ่งมี dropdown ได้หลายอัน (fixChoice เป็นก้อนเดียวหรือเป็น array ก็ได้)
-        function fundChoiceList(menu) {
-            var fc = (FUND_ENDPOINTS[menu] || {}).fixChoice;
+        // กองทุนหนึ่งมี dropdown ได้หลายอัน (fixChoice/cutChoice เป็นก้อนเดียวหรือเป็น array ก็ได้)
+        // which = 'cut' คือ dropdown ของปุ่มตัด (เช่น ANC เลือกตัด 30012 หรือ 30013)
+        function fundChoiceList(menu, which) {
+            var f = FUND_ENDPOINTS[menu] || {};
+            var fc = (which === 'cut') ? f.cutChoice : f.fixChoice;
             if (!fc) return [];
             return Array.isArray(fc) ? fc : [fc];
         }
@@ -1210,9 +1497,9 @@
             if (window.tbl && window.tbl.rows) paintTable();
         }
 
-        function fundChoiceBar() {
+        function fundChoiceBar(which) {
             var menu = window.currentFileView;
-            return fundChoiceList(menu).map(function (fc) {
+            return fundChoiceList(menu, which).map(function (fc) {
                 var cur = fundChoiceGet(menu, fc);
                 var opts = fc.options.map(function (o) {
                     return '<option value="' + tblEsc(o.value) + '"' + (o.value === cur ? ' selected' : '') + '>' +
@@ -1512,6 +1799,7 @@
                      '<label style="font-size:12px; color:#795548; cursor:pointer;">' +
                      '<input type="checkbox" onclick="toggleAllCut(this)"' + (picked && picked === opts.cutCount ? ' checked' : '') + '> เลือกทั้งหมดที่ต้องตัด (ทุกหน้า)</label>' +
                      '<span style="font-size:12px; color:#795548;">เลือกไว้ <b>' + picked + '</b> วิสิต</span>' +
+                     fundChoiceBar('cut') +
                      '</div>';
             }
 
@@ -1534,6 +1822,8 @@
                      '<input type="checkbox" onclick="toggleAllFix(this)"' + (picked2 && picked2 === opts.fixCount ? ' checked' : '') + '> เลือกทั้งหมดที่ต้องเพิ่ม (ทุกหน้า)</label>' +
                      '<span style="font-size:12px; color:#8d6e63;">เลือกไว้ <b>' + picked2 + '</b> วิสิต</span>' +
                      fundChoiceBar() +
+                     // ปุ่มเสริมของบางกองทุน: ต้องกรอกค่าเองก่อนกด (ประคับประคอง ลำดับ 5 — LMP)
+                     fundFixExtraBar(fundNow) +
                      // ปุ่มทางเลือกของบางกองทุน: แทนที่จะเติมข้อมูล เลือกถอดค่าใช้จ่ายออกก็ได้
                      (fundNow.fixAlt
                         ? '<button onclick="fixAltSelected()"' + (window.tblBusy ? ' disabled' : '') +
@@ -1663,7 +1953,12 @@
                 updateStatistics(data.count, data.count - over, over);
                 var sub = fund.cond;
                 if (data.limitText)     sub += ' &nbsp;·&nbsp; เพดาน: ' + data.limitText;
-                if (data.needCut)       sub += ' &nbsp;·&nbsp; <b style="color:#e65100;">ต้องตัด WALKIN/ER-EXT ' + data.needCut + ' วิสิต</b>';
+                if (data.needCut)       sub += ' &nbsp;·&nbsp; <b style="color:#e65100;">ต้องตัดรายการ ' + data.needCut + ' วิสิต</b>';
+                if (data.excluded)      sub += ' &nbsp;·&nbsp; <b style="color:#6d4c41;">ตัดออกจากกองทุน ' + data.excluded + ' วิสิต' +
+                                               ((data.excludedCodes && data.excludedCodes.length)
+                                                   ? ' (' + data.excludedCodes.join(', ') + ')' : '') + '</b>';
+                if (data.noLmp)         sub += ' &nbsp;·&nbsp; <b style="color:#c62828;">ยังไม่มี LMP ' + data.noLmp + ' วิสิต</b>';
+                if (data.lmpSource)     sub += ' &nbsp;·&nbsp; LMP อ่านจาก ' + data.lmpSource;
                 if (data.needFix)       sub += ' &nbsp;·&nbsp; <b style="color:#c62828;">ต้องเพิ่มข้อมูล ' + data.needFix + ' วิสิต</b>';
                 if (data.noHd)          sub += ' &nbsp;·&nbsp; ไม่มีรายการ HD ' + data.noHd + ' วิสิต';
                 if (data.emtypeSource)  sub += ' &nbsp;·&nbsp; emtype อ่านจาก ' + data.emtypeSource;
@@ -2147,6 +2442,181 @@
         // (ฝั่งเซิร์ฟเวอร์มีคิวกันไว้อีกชั้นแล้ว ตรงนี้กันไม่ให้ผู้ใช้ยิงซ้ำตั้งแต่แรก)
         window.tblBusy = false;
 
+        // ---------- หน้าต่างระบุวินิจฉัย/ICD9 ก่อนบันทึก ----------
+        // กองทุนที่ตั้ง fixPopup ไว้ จะเปิดหน้าต่างนี้แทนกล่องยืนยันธรรมดา
+        // ให้เลือกรหัสที่จะลงได้ในหน้าต่างเดียวกับที่ยืนยัน จะได้ไม่ต้องไปหาช่องเลือกที่แถบด้านบน
+        // คืนค่าเป็น true เมื่อผู้ใช้กดยืนยัน
+        function fundFixPopup(fund, vns, choices) {
+            return new Promise(function (resolve) {
+                var menu = window.currentFileView;
+                var esc = tblEsc;
+
+                var body = choices.map(function (c, gi) {
+                    var opts = c.options.map(function (o, oi) {
+                        var on = o.value === c.value;
+                        return '<label style="display:inline-flex; align-items:center; gap:6px; padding:6px 13px; margin:0 8px 8px 0;' +
+                               ' border:1px solid ' + (on ? '#c62828' : '#cfd8dc') + '; border-radius:999px;' +
+                               ' background:' + (on ? '#ffebee' : 'white') + '; color:' + (on ? '#c62828' : '#546e7a') + ';' +
+                               ' font-size:13px; font-weight:600; cursor:pointer;">' +
+                               '<input type="radio" name="fixpop-' + gi + '" value="' + esc(o.value) + '"' + (on ? ' checked' : '') + '>' +
+                               esc(o.label) + '</label>';
+                    }).join('');
+                    return '<div style="margin-bottom:14px;">' +
+                           '<div style="font-size:13px; font-weight:700; color:#8d6e63; margin-bottom:8px;">' + esc(c.label) + '</div>' +
+                           '<div>' + opts + '</div></div>';
+                }).join('');
+
+                var noChoice = !choices.length
+                    ? '<div style="font-size:13px; color:#546e7a; margin-bottom:14px;">' +
+                      'เมนูนี้มีรหัสเดียว ระบบจะลงรหัสตามเงื่อนไขให้เลย</div>'
+                    : '';
+
+                var ov = document.createElement('div');
+                ov.style.cssText = 'position:fixed; inset:0; background:rgba(38,50,56,.45); z-index:9999;' +
+                                   'display:flex; align-items:center; justify-content:center; padding:20px;';
+                ov.innerHTML =
+                    '<div style="background:white; border-radius:14px; max-width:620px; width:100%; max-height:85vh; overflow-y:auto;' +
+                    ' box-shadow:0 12px 40px rgba(38,50,56,.3);">' +
+                      '<div style="padding:16px 22px; border-bottom:1px solid #ffcdd2; background:#ffebee; border-radius:14px 14px 0 0;">' +
+                        '<div style="font-size:16px; font-weight:700; color:#c62828;">✏️ ระบุข้อมูลที่จะลงให้วิสิตที่เลือก</div>' +
+                        '<div style="font-size:13px; color:#8d6e63; margin-top:4px;">' + esc(fund.title || '') + '</div>' +
+                      '</div>' +
+                      '<div style="padding:20px 22px;">' +
+                        noChoice + body +
+                        '<div style="font-size:13px; color:#546e7a; line-height:1.8; background:#f5f9ff;' +
+                        ' border:1px solid #e3f2fd; border-radius:9px; padding:12px 14px;">' +
+                          'จำนวนวิสิตที่เลือกไว้: <b>' + vns.length + '</b><br>' +
+                          'เขียนลง: ' + esc(fund.fixNoun || '') + '<br>' +
+                          'ระบบจะเช็คซ้ำก่อนเพิ่มทุกรายการ ถ้ามีอยู่แล้วจะข้าม ' +
+                          'แต่ข้อมูลที่เพิ่มแล้วจะย้อนกลับเองไม่ได้' +
+                        '</div>' +
+                      '</div>' +
+                      '<div style="padding:14px 22px; border-top:1px solid #eceff1; display:flex; gap:10px; justify-content:flex-end;">' +
+                        '<button id="fixpop-cancel" style="padding:9px 20px; background:#eceff1; color:#546e7a; border:none;' +
+                        ' border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">ยกเลิก</button>' +
+                        '<button id="fixpop-ok" style="padding:9px 24px; background:#c62828; color:white; border:none;' +
+                        ' border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">บันทึกข้อมูล</button>' +
+                      '</div>' +
+                    '</div>';
+                document.body.appendChild(ov);
+
+                var done = function (ok) {
+                    if (ok) {
+                        // เก็บรหัสที่เลือกไว้ ใช้ต่อทั้งตอนยิงคำขอและครั้งถัดไป
+                        choices.forEach(function (c, gi) {
+                            var picked = ov.querySelector('input[name="fixpop-' + gi + '"]:checked');
+                            if (picked) { c.value = picked.value; fundChoiceSetFor(menu, c.key, picked.value); }
+                        });
+                    }
+                    document.body.removeChild(ov);
+                    resolve(!!ok);
+                };
+                ov.querySelector('#fixpop-ok').onclick = function () { done(true); };
+                ov.querySelector('#fixpop-cancel').onclick = function () { done(false); };
+                ov.onclick = function (e) { if (e.target === ov) done(false); };
+            });
+        }
+
+        // เก็บค่าที่เลือกโดยไม่วาดตารางใหม่ (หน้าต่างยังเปิดอยู่ตอนเรียก)
+        function fundChoiceSetFor(menu, key, v) {
+            var all = fundChoiceLoad();
+            all[menu] = all[menu] || {};
+            all[menu][key] = v;
+            try { localStorage.setItem(FUND_CHOICE_KEY, JSON.stringify(all)); } catch (e) {}
+        }
+
+        // ====================== popup แสดงความคืบหน้า ======================
+        // ใช้กับทุกปุ่มที่ผู้ใช้กดเองแล้วมีการเขียน/ลบข้อมูล
+        function fsProgressOpen(title, sub) {
+            var el = document.getElementById("fs-progress");
+            if (!el) {
+                el = document.createElement("div");
+                el.id = "fs-progress";
+                document.body.appendChild(el);
+            }
+            el.setAttribute("style", "position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(20,35,50,.55);" +
+                "z-index:99999;display:flex;align-items:center;justify-content:center;");
+            el.innerHTML =
+                '<div style="background:#fff;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.3);' +
+                'padding:24px 28px;min-width:380px;max-width:92vw;text-align:center;">' +
+                  '<div style="font-size:17px;font-weight:700;color:#1565c0;margin-bottom:6px;">' + tblEsc(title || "กำลังประมวลผล") + '</div>' +
+                  '<div id="fs-progress-sub" style="font-size:13px;color:#607d8b;margin-bottom:16px;">' + tblEsc(sub || "กรุณารอสักครู่ อย่าปิดหน้าต่างนี้") + '</div>' +
+                  '<div style="height:12px;background:#eceff1;border-radius:7px;overflow:hidden;">' +
+                    '<div id="fs-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#42a5f5,#1565c0);transition:width .2s;"></div>' +
+                  '</div>' +
+                  '<div id="fs-progress-text" style="margin-top:10px;font-size:14px;font-weight:700;color:#37474f;">0%</div>' +
+                '</div>';
+        }
+
+        function fsProgressSet(done, total, note) {
+            var pct = total ? Math.round(done * 100 / total) : 0;
+            var bar = document.getElementById("fs-progress-bar");
+            var txt = document.getElementById("fs-progress-text");
+            var sub = document.getElementById("fs-progress-sub");
+            if (bar) bar.style.width = pct + "%";
+            if (txt) txt.textContent = pct + "%  (" + done.toLocaleString() + " / " + total.toLocaleString() + " วิสิต)";
+            if (sub && note) sub.textContent = note;
+        }
+
+        function fsProgressClose() {
+            var el = document.getElementById("fs-progress");
+            if (el && el.parentNode) el.parentNode.removeChild(el);
+        }
+
+        // สรุปรายการใน results[].added / results[].skip เป็นบรรทัด "ข้อความ × จำนวน"
+        // ใช้บอกผู้ใช้ว่าทำอะไรไปบ้าง และถ้าไม่ได้ทำเพราะอะไร
+        function fsSummarize(results, field, title) {
+            if (!Array.isArray(results) || !results.length) return '';
+            var count = {};
+            results.forEach(function (r) {
+                (r && r[field] ? r[field] : []).forEach(function (txt) {
+                    var k = String(txt);
+                    count[k] = (count[k] || 0) + 1;
+                });
+            });
+            var keys = Object.keys(count);
+            if (!keys.length) return '';
+            keys.sort(function (a, b) { return count[b] - count[a]; });
+            var NL = String.fromCharCode(10);
+            return NL + NL + title + ':' + NL +
+                   keys.slice(0, 8).map(function (k) { return '  • ' + k + ' × ' + count[k]; }).join(NL) +
+                   (keys.length > 8 ? NL + '  • (และอีก ' + (keys.length - 8) + ' แบบ)' : '');
+        }
+
+        // ยิงทีละชุดแล้วรวมผลลัพธ์ จะได้เห็นความคืบหน้าจริง และไม่ค้างยาวในคำขอเดียว
+        // รวมผลแบบทั่วไป: ตัวเลขบวกกัน array ต่อกัน จึงใช้ได้กับทุก endpoint ที่คืนรูปแบบต่างกัน
+        async function fsPostInChunks(url, basePayload, vns, title) {
+            var CHUNK = 20;
+            var acc = { success: true };
+            fsProgressOpen(title, "กำลังส่งข้อมูลไปยังเซิร์ฟเวอร์...");
+            fsProgressSet(0, vns.length);
+            try {
+                for (var i = 0; i < vns.length; i += CHUNK) {
+                    var part = vns.slice(i, i + CHUNK);
+                    var payload = {};
+                    Object.keys(basePayload).forEach(function (k) { payload[k] = basePayload[k]; });
+                    payload.vns = part;
+                    var res = await fetch(url, {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload)
+                    });
+                    var d = await res.json();
+                    if (!d || !d.success) { throw new Error((d && d.error) || "เซิร์ฟเวอร์ตอบกลับไม่สำเร็จ"); }
+                    Object.keys(d).forEach(function (k) {
+                        if (k === "success") return;
+                        var v = d[k];
+                        if (typeof v === "number") acc[k] = (acc[k] || 0) + v;
+                        else if (Array.isArray(v)) acc[k] = (acc[k] || []).concat(v);
+                        else if (acc[k] === undefined) acc[k] = v;
+                    });
+                    fsProgressSet(Math.min(i + CHUNK, vns.length), vns.length);
+                }
+            } finally {
+                fsProgressClose();
+            }
+            return acc;
+        }
+
         async function addMissingSelected() {
             if (window.tblBusy) return;
             var vns = Object.keys(window.tbl.selFix || {});
@@ -2163,7 +2633,15 @@
                 return String.fromCharCode(10) + c.label + ' ' + c.value;
             }).join('');
 
-            if (!confirm('ยืนยันเพิ่มข้อมูลที่ขาดลงฐานข้อมูลจริง' + String.fromCharCode(10) +
+            if (fund.fixPopup) {
+                // กองทุนที่ให้ระบุรหัสเอง เปิดหน้าต่างให้เลือกแล้วยืนยันในที่เดียว
+                var picks = fundChoiceList(window.currentFileView).map(function (fc) {
+                    return { key: fc.key, label: fc.label, options: fc.options,
+                             value: fundChoiceGet(window.currentFileView, fc) };
+                });
+                if (!await fundFixPopup(fund, vns, picks)) return;
+                choices = picks.map(function (p) { return { key: p.key, label: p.label, value: p.value }; });
+            } else if (!confirm('ยืนยันเพิ่มข้อมูลที่ขาดลงฐานข้อมูลจริง' + String.fromCharCode(10) +
                          'จำนวน ' + vns.length + ' วิสิต' + String.fromCharCode(10) +
                          'เขียนลง: ' + (fund.fixNoun || '') + choiceLine + String.fromCharCode(10, 10) +
                          'ระบบจะเช็คซ้ำก่อนเพิ่มทุกรายการ ถ้ามีอยู่แล้วจะข้าม' + String.fromCharCode(10) +
@@ -2181,12 +2659,8 @@
                 };
                 choices.forEach(function (c) { if (c.value) payload[c.key] = c.value; });
 
-                var res = await fetch(apiBase + fund.fixEndpoint, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                var d = await res.json();
-                if (!d.success) { alert('❌ ' + d.error); return; }
+                var d = await fsPostInChunks(apiBase + fund.fixEndpoint, payload, vns,
+                                             'กำลังเพิ่มข้อมูลที่ขาด');
 
                 if (d.added !== undefined) {   // รูปแบบผลลัพธ์ของวางแผนครอบครัว
                     var m2 = '✅ เพิ่ม ' + d.added + ' รายการ (' + (d.codes || []).join(', ') + ')' +
@@ -2201,7 +2675,13 @@
                 // เมนูที่ส่งชื่อรหัสมาด้วยจะขึ้นชื่อจริง เมนูเก่า (HD) ยังใช้คำเดิม
                 var msg = '✅ เพิ่ม ' + (d.diagNoun || 'ICD9') + ' ลง ovstdiag ' + d.addedDiag + ' รายการ' + String.fromCharCode(10) +
                           '✅ เพิ่ม ' + (d.itemNoun || 'ADP') + ' ลง opitemrece ' + d.addedItem + ' รายการ' + String.fromCharCode(10) +
+                          // เมนูที่เปลี่ยนรหัสค่าใช้จ่ายได้ด้วย (ประคับประคอง ลำดับ 3-4)
+                          (d.changedItem === undefined ? '' :
+                              '🔄 ' + (d.changeNoun || 'เปลี่ยนรหัส ADP') + ' ' + d.changedItem + ' รายการ' + String.fromCharCode(10)) +
                           'ข้ามเพราะมีอยู่แล้ว ' + d.skipped + ' รายการ';
+                // สรุปว่าเพิ่มอะไรไปบ้าง และข้ามเพราะอะไร จะได้รู้ว่าทำไมบางอย่างไม่ถูกเพิ่ม
+                msg += fsSummarize(d.results, 'added', '✅ สิ่งที่เพิ่ม');
+                msg += fsSummarize(d.results, 'skip',  'ℹ️ เหตุผลที่ข้าม');
                 if (d.failed) msg += String.fromCharCode(10) + '❌ ไม่สำเร็จ ' + d.failed + ' วิสิต:' +
                                      String.fromCharCode(10) + d.errors.join(String.fromCharCode(10));
                 alert(msg);
@@ -2236,16 +2716,11 @@
             window.tblBusy = true;
             paintTable();
             try {
-                var res = await fetch(apiBase + alt.endpoint, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
+                var d = await fsPostInChunks(alt.endpoint.indexOf('http') === 0 ? alt.endpoint : apiBase + alt.endpoint, {
                         host: cfg.host, port: cfg.port, database: cfg.database,
                         user: cfg.user, password: cfg.password, type: cfg.type,
-                        vns: vns, sub: fund.sub || null
-                    })
-                });
-                var d = await res.json();
-                if (!d.success) { alert('❌ ' + d.error); return; }
+                        sub: fund.sub || null
+                    }, vns, 'กำลังถอดค่าใช้จ่ายออก');
 
                 var msg = '✅ ลบ ' + alt.noun + ' แล้ว ' + d.removedRows + ' รายการ จาก ' + d.deleted + ' วิสิต';
                 if (d.skipped) msg += String.fromCharCode(10) + 'ข้าม ' + d.skipped + ' วิสิต (ข้อมูลครบแล้ว)';
@@ -2261,6 +2736,71 @@
             }
         }
 
+
+        // ---------- ปุ่มเสริมที่ต้องกรอกค่าเองก่อนกด ----------
+        // ใช้กับกองทุนประคับประคอง ลำดับที่ 5 — ระบุวันที่ LMP แล้วอัพเดท opdscreen.lmp_date
+        // ใช้รายการที่ติ๊กไว้ในคอลัมน์ "เพิ่ม" ชุดเดียวกับปุ่มเพิ่มข้อมูล
+        function fundFixExtraBar(fund) {
+            var ex = fund && fund.fixExtra;
+            if (!ex) return '';
+            var cur = window.fundExtraVal || '';
+            return '<label style="display:inline-flex; align-items:center; gap:7px; font-size:12px; color:#8d6e63;">' +
+                   tblEsc(ex.label) +
+                   '<input type="date" id="fund-extra-val" value="' + tblEsc(cur) + '"' +
+                   ' onchange="window.fundExtraVal = this.value;"' +
+                   ' style="padding:5px 8px; border:1px solid #ffcdd2; border-radius:7px; font-size:12px;"></label>' +
+                   '<button onclick="fixExtraSelected()"' + (window.tblBusy ? ' disabled' : '') +
+                   ' style="padding:8px 16px; background:' + (window.tblBusy ? '#bcaaa4' : '#00695c') + '; color:white; border:none;' +
+                   ' border-radius:8px; font-size:13px; font-weight:600; cursor:' + (window.tblBusy ? 'wait' : 'pointer') + ';">' +
+                   (window.tblBusy ? '⏳ กำลังทำงาน...' : tblEsc(ex.button)) + '</button>';
+        }
+
+        async function fixExtraSelected() {
+            if (window.tblBusy) return;
+            var vns = Object.keys(window.tbl.selFix || {});
+            if (!vns.length) { alert('กรุณาเลือกวิสิตก่อน (ติ๊กที่คอลัมน์ เพิ่ม)'); return; }
+
+            var fund = FUND_ENDPOINTS[window.currentFileView] || {};
+            var ex = fund.fixExtra;
+            if (!ex) { alert('เมนูนี้ไม่มีตัวเลือกนี้'); return; }
+
+            var box = document.getElementById('fund-extra-val');
+            var val = box ? box.value : (window.fundExtraVal || '');
+            if (!val) { alert('กรุณาระบุ ' + ex.noun + ' ก่อน'); return; }
+            window.fundExtraVal = val;
+
+            if (!confirm('ยืนยันบันทึก ' + ex.noun + ' = ' + val + ' ลงฐานข้อมูลจริง' + String.fromCharCode(10) +
+                         'จำนวน ' + vns.length + ' วิสิต' + String.fromCharCode(10, 10) +
+                         'ค่าที่บันทึกแล้วจะย้อนกลับเองไม่ได้')) return;
+
+            var cfg = getDatabaseConfig();
+            var apiBase = (cfg.apiUrl ? cfg.apiUrl.replace(/\/$/, '') : window.location.origin);
+            window.tblBusy = true;
+            paintTable();
+            try {
+                var payload = {
+                    host: cfg.host, port: cfg.port, database: cfg.database,
+                    user: cfg.user, password: cfg.password, type: cfg.type,
+                    sub: fund.sub || null
+                };
+                payload[ex.key] = val;
+
+                var d = await fsPostInChunks(apiBase + ex.endpoint, payload, vns,
+                                             'กำลังบันทึก ' + ex.noun);
+                var msg = '✅ บันทึก ' + ex.noun + ' แล้ว ' + (d.updated || 0) + ' วิสิต' +
+                          ' (' + (d.updatedRows || 0) + ' ระเบียน)';
+                msg += fsSummarize(d.results, 'skip', 'ℹ️ เหตุผลที่ข้าม');
+                if (d.failed) msg += String.fromCharCode(10) + '❌ ไม่สำเร็จ ' + d.failed + ' วิสิต:' +
+                                     String.fromCharCode(10) + d.errors.join(String.fromCharCode(10));
+                alert(msg);
+                searchData();
+            } catch (e) {
+                alert('❌ ' + e.message);
+            } finally {
+                window.tblBusy = false;
+                if (window.tbl && window.tbl.rows) paintTable();
+            }
+        }
         // ---------- ตัดรายการ ADP WALKIN / ER-EXT ----------
         // แตะเฉพาะรายการของคอลัมน์ "ตัด" ไม่ไปยุ่งกับคอลัมน์ "เพิ่ม"
         function toggleAllCut(master) {
@@ -2282,8 +2822,16 @@
             var fund = FUND_ENDPOINTS[window.currentFileView] || {};
             if (!fund.cutEndpoint) { alert('เมนูนี้ไม่รองรับการตัดรายการ'); return; }
 
+            // เมนูที่ให้เลือกรหัสที่จะตัดเอง ส่งค่าที่เลือกไปด้วย และบอกไว้ในกล่องยืนยัน
+            var cutPicks = fundChoiceList(window.currentFileView, 'cut').map(function (fc) {
+                return { key: fc.key, label: fc.label, value: fundChoiceGet(window.currentFileView, fc) };
+            });
+            var cutLine = cutPicks.map(function (c) {
+                return '\n' + c.label + ' ' + c.value;
+            }).join('');
+
             if (!confirm('ยืนยันลบรายการค่าใช้จ่าย: ' + (fund.cutNoun || '') + '\n' +
-                         'จำนวน ' + vns.length + ' วิสิต ออกจากตาราง opitemrece\n\n' +
+                         'จำนวน ' + vns.length + ' วิสิต ออกจากตาราง opitemrece' + cutLine + '\n\n' +
                          'การลบนี้ย้อนกลับไม่ได้')) return;
 
             var cfg = getDatabaseConfig();
@@ -2291,18 +2839,20 @@
             try {
                 window.tblBusy = true;
                 paintTable();
-                var res = await fetch(apiBase + fund.cutEndpoint, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        host: cfg.host, port: cfg.port, database: cfg.database,
-                        user: cfg.user, password: cfg.password, type: cfg.type, vns: vns,
-                        sub: fund.sub || null
-                    })
-                });
-                var d = await res.json();
-                if (!d.success) { alert('❌ ' + d.error); return; }
-                alert('✅ ตัดแล้ว ' + d.deleted + ' วิสิต (ลบ ' + d.removedRows + ' รายการ)' +
-                      (d.failed ? '\nไม่สำเร็จ ' + d.failed + ' รายการ:\n' + d.errors.join('\n') : ''));
+                var cutPayload = {
+                    host: cfg.host, port: cfg.port, database: cfg.database,
+                    user: cfg.user, password: cfg.password, type: cfg.type,
+                    sub: fund.sub || null
+                };
+                cutPicks.forEach(function (c) { if (c.value) cutPayload[c.key] = c.value; });
+
+                var d = await fsPostInChunks(apiBase + fund.cutEndpoint, cutPayload, vns,
+                                             'กำลังตัดรายการค่าใช้จ่าย');
+                var cmsg = '✅ ตัดแล้ว ' + d.deleted + ' วิสิต (ลบ ' + d.removedRows + ' รายการ)';
+                cmsg += fsSummarize(d.results, 'removed', '✅ สิ่งที่ตัดออก');
+                cmsg += fsSummarize(d.results, 'skip',    'ℹ️ เหตุผลที่ข้าม');
+                if (d.failed) cmsg += '\nไม่สำเร็จ ' + d.failed + ' รายการ:\n' + d.errors.join('\n');
+                alert(cmsg);
                 searchData();   // โหลดใหม่ให้เห็นผล
             } catch (e) {
                 alert('❌ ' + e.message);

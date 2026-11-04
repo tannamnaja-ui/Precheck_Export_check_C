@@ -376,7 +376,8 @@ app.use('/new_finance_dashboard', (req, res) => {
 
 app.use(express.static(staticDir, {
     setHeaders: (res, filePath) => {
-        if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-store');
+        // .js/.css ก็ห้ามแคช ไม่งั้นแก้โค้ดแล้วเบราว์เซอร์ยังใช้ไฟล์เดิมค้างอยู่
+        if (/\.(html|js|css)$/i.test(filePath)) res.setHeader('Cache-Control', 'no-store');
     }
 }));
 
@@ -385,6 +386,23 @@ function hipdataFilter(code) {
     if (code === 'FDH') return `hipdata_code IN ('UCS','WEL')`;
     if (code === 'ECLAIM') return `hipdata_code IN ('UCS','WEL','LGO','OFC','STP','')`;
     return `hipdata_code='${code}'`;
+}
+
+// ขอเวลาประมวลผลต่อคำสั่งเพิ่ม สำหรับแฟ้มที่ข้อมูลเยอะ
+// ต้องสั่งในทรานแซกชันเดียวกับคำสั่งจริง เพราะถ้าต่อผ่าน pgbouncer
+// การ SET แบบลอย ๆ อาจไปตกที่คนละคอนเนกชันกับตอนรัน query
+async function pgQueryLong(client, sql, params, ms) {
+    const limit = ms || 180000;   // ปริยาย 3 นาที
+    try {
+        await client.query('BEGIN');
+        await client.query('SET LOCAL statement_timeout = ' + limit);
+        const result = await client.query(sql, params);
+        await client.query('COMMIT');
+        return result;
+    } catch (e) {
+        try { await client.query('ROLLBACK'); } catch (_) { /* ปิดไปแล้วก็ไม่เป็นไร */ }
+        throw e;
+    }
 }
 
 // ==================== API Endpoints ====================
@@ -770,7 +788,7 @@ app.post('/api/get-billtran', async (req, res) => {
                 LEFT JOIN pttype_upp_type put ON put.pttype_upp_type_id = ptt.pttype_upp_type_id
                 WHERE ov.vstdate BETWEEN $1 AND $2
                 ${pttypeCondition}
-                AND ov.vn IN (SELECT vn FROM opitemrece WHERE vstdate::date BETWEEN $1 AND $2 AND paidst = '02')
+                AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ov.vn AND opx2.vstdate BETWEEN $1 AND $2 AND opx2.paidst = '02')
                 GROUP BY
                     rd.debt_id, vp.auth_code, vp.hospmain, vp.pttypeno,
                     rc.rcpno, rc.bill_amount, rd.sss_approval_code, rd.debt_date_time,
@@ -842,7 +860,7 @@ app.post('/api/get-billtran', async (req, res) => {
                 LEFT JOIN pttype_upp_type put ON put.pttype_upp_type_id = ptt.pttype_upp_type_id
                 WHERE ov.vstdate BETWEEN ? AND ?
                 ${pttypeCondition}
-                AND ov.vn IN (SELECT vn FROM opitemrece WHERE DATE(vstdate) BETWEEN ? AND ? AND paidst = '02')
+                AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ov.vn AND opx2.vstdate BETWEEN ? AND ? AND opx2.paidst = '02')
                 GROUP BY
                     rd.debt_id, vp.auth_code, vp.hospmain, vp.pttypeno,
                     rc.rcpno, rc.bill_amount, rd.sss_approval_code, rd.debt_date_time,
@@ -943,7 +961,7 @@ app.post('/api/get-ssop-billtran', async (req, res) => {
                 LEFT JOIN pttype_upp_type put ON put.pttype_upp_type_id = ptt.pttype_upp_type_id
                 WHERE ov.vstdate BETWEEN $1 AND $2
                 ${pttypeCondition}
-                AND ov.vn IN (SELECT vn FROM opitemrece WHERE vstdate::date BETWEEN $1 AND $2 AND paidst = '02')
+                AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ov.vn AND opx2.vstdate BETWEEN $1 AND $2 AND opx2.paidst = '02')
                 GROUP BY
                     rd.debt_id, vp.auth_code, vp.hospmain, vp.pttypeno,
                     rc.rcpno, rc.bill_amount, rd.sss_approval_code, rd.debt_date_time,
@@ -1016,7 +1034,7 @@ app.post('/api/get-ssop-billtran', async (req, res) => {
                 LEFT JOIN pttype_upp_type put ON put.pttype_upp_type_id = ptt.pttype_upp_type_id
                 WHERE ov.vstdate BETWEEN ? AND ?
                 ${pttypeCondition}
-                AND ov.vn IN (SELECT vn FROM opitemrece WHERE DATE(vstdate) BETWEEN ? AND ? AND paidst = '02')
+                AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ov.vn AND opx2.vstdate BETWEEN ? AND ? AND opx2.paidst = '02')
                 GROUP BY
                     rd.debt_id, vp.auth_code, vp.hospmain, vp.pttypeno,
                     rc.rcpno, rc.bill_amount, rd.sss_approval_code, rd.debt_date_time,
@@ -1089,6 +1107,557 @@ app.post('/api/update-ssop-billtran-hmain', async (req, res) => {
     }
 });
 
+// 5b-3. SSOP — ป้องกัน T32 / T33 / T45
+// ----------------------------------------------------------------------------
+// วิสิตสิทธิประกันสังคมที่ออกใบแจ้งหนี้ใน rcpt_debt ไปแล้ว
+// แต่ยังมีรายการใน opitemrece ที่ finance_number ว่างอยู่
+// ยอดในใบแจ้งหนี้จึงไม่ตรงกับรายการค่าใช้จ่ายจริง เป็นเหตุให้ติด T32 / T33 / T45 ตอนส่งเบิก
+//
+// คอลัมน์ "รายการเลขว่าง (paidst 02)" กับ "ยอดเงินรายการเลขว่าง" นับฐานเดียวกันคือ paidst 02
+// จึงสอดคล้องกันเสมอ (ไม่มีรายการเบิกได้ค้าง = ยอดเป็น 0) และเท่ากับยอดที่จะบวกเข้าใบแจ้งหนี้
+// วิสิตที่สองช่องนี้เป็น 0 ทั้งคู่จะไม่ถูกดึงมาแสดง เพราะไม่กระทบยอดเบิก
+//
+// finance_number เก็บเป็นตัวเลขในบางรุ่นและเป็นตัวอักษรในบางรุ่น
+// จึงแปลงเป็นข้อความก่อนเทียบ แล้วนับทั้ง ค่าว่าง และ 0 ว่ายังไม่มีเลข
+app.post('/api/get-ssop-nofinance', async (req, res) => {
+    try {
+        const { host, port, database, user, password, type, dateFrom, dateTo, hipdata_code } = req.body;
+        const isPg = type === 'postgresql';
+        const hipdataCode = hipdata_code || 'SSS';
+
+        // ข้อความที่ถือว่า "ยังไม่มีเลขการเงิน"
+        const noFin = (alias) => isPg
+            ? `COALESCE(CAST(${alias}.finance_number AS TEXT), '') IN ('', '0')`
+            : `COALESCE(CAST(${alias}.finance_number AS CHAR), '') IN ('', '0')`;
+
+        const nameExpr = `CONCAT(p.pname, p.fname, ' ', p.lname)`;
+        const P = (n) => isPg ? ('$' + n) : '?';
+
+        const query = `
+            SELECT
+                ov.vstdate                                   AS "วันที่รับบริการ",
+                ov.vsttime                                   AS "เวลารับบริการ",
+                ov.hn                                        AS "HN",
+                ov.vn                                        AS "VN",
+                ${nameExpr}                                  AS "ชื่อ-นามสกุล",
+                p.cid                                        AS "เลขบัตรประชาชน",
+                (SELECT vp1.pttype FROM visit_pttype vp1
+                     WHERE vp1.vn = ov.vn
+                         AND vp1.pttype IN (SELECT pt1.pttype FROM pttype pt1 WHERE pt1.hipdata_code = '${hipdataCode}')
+                     ORDER BY vp1.pttype LIMIT 1)                                AS "รหัสสิทธิ",
+                (SELECT ptn.name FROM pttype ptn WHERE ptn.pttype = (SELECT vp1.pttype FROM visit_pttype vp1
+                     WHERE vp1.vn = ov.vn
+                         AND vp1.pttype IN (SELECT pt1.pttype FROM pttype pt1 WHERE pt1.hipdata_code = '${hipdataCode}')
+                     ORDER BY vp1.pttype LIMIT 1))
+                                                             AS "ชื่อสิทธิ",
+                -- ตัวเลขที่ต้องเห็นก่อน: มีกี่รายการที่เลขการเงินยังว่าง คิดเป็นเงินเท่าไร
+                (SELECT COUNT(*) FROM opitemrece ob
+                  WHERE ob.vn = ov.vn AND ${noFin('ob')})    AS "รายการเลขการเงินว่าง",
+                (SELECT COUNT(*) FROM opitemrece oc
+                  WHERE oc.vn = ov.vn AND oc.paidst = '02'
+                    AND ${noFin('oc')})                      AS "รายการเลขว่าง (paidst 02)",
+                -- นับเฉพาะ paidst 02 ให้ตรงกับตัวนับข้างบน และตรงกับยอดที่ปุ่มอัพเดทจะบวกเข้าใบแจ้งหนี้
+                (SELECT COALESCE(SUM(od.sum_price), 0) FROM opitemrece od
+                  WHERE od.vn = ov.vn AND od.paidst = '02'
+                    AND ${noFin('od')})                      AS "ยอดเงินรายการเลขว่าง",
+                (SELECT COUNT(*) FROM opitemrece oa
+                  WHERE oa.vn = ov.vn)                       AS "รายการทั้งหมด",
+                -- รายละเอียดใบแจ้งหนี้ที่ออกไปแล้ว ไว้เทียบยอด
+                rd.debt_id                                   AS "เลขที่ใบแจ้งหนี้",
+                rd.debt_date                                 AS "วันที่แจ้งหนี้",
+                rd.finance_number                            AS "finance_number ในใบแจ้งหนี้",
+                rd.total_amount                              AS "ยอดในใบแจ้งหนี้"
+            FROM ovst ov
+            LEFT  JOIN patient p       ON p.hn = ov.hn
+            -- ใบแจ้งหนี้ล่าสุดที่ยังไม่ถูกยกเลิกของวิสิตนั้น
+            -- (บางวิสิตมีหลายใบจากการยกเลิกแล้วออกใหม่ ใบที่ยกเลิกแล้วยอดจะเป็น 0 จึงไม่นับ)
+            INNER JOIN rcpt_debt rd ON rd.debt_id = (
+                SELECT MAX(rd2.debt_id) FROM rcpt_debt rd2
+                WHERE rd2.vn = ov.vn AND rd2.total_amount > 0
+            )
+            WHERE ov.vstdate BETWEEN ${P(1)} AND ${P(2)}
+                -- สิทธิประกันสังคม (หนึ่งวิสิตอาจมีหลายแถวใน visit_pttype จึงใช้ EXISTS)
+                AND EXISTS (
+                    SELECT 1 FROM visit_pttype vpx
+                    WHERE vpx.vn = ov.vn
+                        AND vpx.pttype IN (
+                            SELECT pt2.pttype FROM pttype pt2 WHERE pt2.hipdata_code = '${hipdataCode}'
+                        )
+                )
+                -- ต้องมีรายการเบิกได้ (paidst 02) ที่เลขการเงินยังว่างอยู่ อย่างน้อยหนึ่งรายการ
+                -- วิสิตที่รายการค้างเป็นรายการชำระเองล้วน ทั้งจำนวนและยอดเงินจะเป็น 0
+                -- ไม่กระทบยอดเบิกและไม่ทำให้ติด T32/T33/T45 จึงไม่ต้องเอามาแสดง
+                AND EXISTS (
+                    SELECT 1 FROM opitemrece oe
+                    WHERE oe.vn = ov.vn AND oe.paidst = '02' AND ${noFin('oe')}
+                )
+            ORDER BY ov.vstdate, ov.vn
+        `;
+
+        let rows = [];
+        if (isPg) {
+            const client = new PgClient({ host, port, user, password, database, connectionTimeoutMillis: 30000 });
+            await client.connect();
+            const r = await client.query(query, [dateFrom, dateTo]);
+            rows = r.rows;
+            await client.end();
+        } else {
+            const conn = await mysql.createConnection({ host, port, user, password, database, connectTimeout: 30000 });
+            const [r] = await conn.execute(query, [dateFrom, dateTo]);
+            rows = r;
+            await conn.end();
+        }
+
+        // วันที่/เวลาให้ออกมาเป็นข้อความสั้น ๆ เหมือนเมนูอื่น
+        const data = rows.map(r => {
+            const o = {};
+            Object.keys(r).forEach(k => {
+                if (k.indexOf('วันที่') === 0) o[k] = fsDateOnly(r[k]);
+                else if (k.indexOf('เวลา') === 0) o[k] = fsTimeOnly(r[k]);
+                else o[k] = r[k];
+            });
+            return o;
+        });
+
+        console.log(`[get-ssop-nofinance] ${dateFrom} - ${dateTo} พบ ${data.length} วิสิต`);
+        res.json({ success: true, data, count: data.length, hipdataCode });
+    } catch (error) {
+        console.error('get-ssop-nofinance error:', error);
+        res.json({ success: false, error: error.message });
+    }
+});
+
+// 5b-4. SSOP — จัดการข้อมูลป้องกัน T32 / T33 / T45
+// ----------------------------------------------------------------------------
+// เติมเลขการเงินให้รายการที่ค้าง แล้วปรับยอดในใบแจ้งหนี้ให้ตรงกัน ทำตามลำดับนี้
+//   1. หาเลขการเงินของวิสิต — เอาจากใบแจ้งหนี้ล่าสุดใน rcpt_debt
+//      ถ้าใบแจ้งหนี้ไม่มีเลข ใช้เลขจากรายการอื่นในวิสิตเดียวกันที่มีเลขอยู่แล้ว
+//   2. ใส่เลขนั้นให้ทุกรายการใน opitemrece ของวิสิตที่ยังไม่มีเลข (ใช้เลขเดียวกันทั้งวิสิต)
+//   3. บวกยอดเข้า rcpt_debt.amount และ total_amount
+//   4. บวกยอดเข้า rcpt_debt_detail.amount และ total_amount แยกตาม income
+//      กลุ่ม income ที่ยังไม่มีแถวในใบ จะเพิ่มแถวใหม่ให้
+//
+// ยอดที่บวกนับเฉพาะรายการ paidst = '02' (รายการที่เบิกได้) ให้ตรงกับวิธีที่โปรแกรมนี้
+// สร้างใบแจ้งหนี้ไว้แต่แรก — rcpt_debt และ rcpt_debt_detail เก็บยอดของ paidst 02 เท่านั้น
+// ดังนั้นวิสิตที่รายการค้างเป็นรายการชำระเอง ยอดที่บวกจะเป็น 0 (ได้แค่เติมเลขการเงินให้)
+//
+// ทำทีละวิสิตใน transaction เดียว ถ้าพังกลางทางจะไม่ทิ้งยอดค้างครึ่ง ๆ กลาง ๆ
+app.post('/api/fix-ssop-nofinance', async (req, res) => {
+    const unlock = await fsLockWrites();   // ต่อคิว กันชนกับคำขอเขียนอื่น
+    try {
+        const { host, port, database, user, password, type, vns } = req.body;
+        if (!vns || !vns.length) return res.json({ success: false, error: 'ไม่มีรายการที่เลือก' });
+
+        const isPg = type === 'postgresql';
+        const P = (n) => isPg ? ('$' + n) : '?';
+        // ข้อความที่ถือว่า "ยังไม่มีเลขการเงิน" — บางรุ่นเก็บเป็นตัวเลข บางรุ่นเป็นตัวอักษร
+        const noFin = (a) => isPg
+            ? `COALESCE(CAST(${a}.finance_number AS TEXT), '') IN ('', '0')`
+            : `COALESCE(CAST(${a}.finance_number AS CHAR), '') IN ('', '0')`;
+
+        const conn = isPg
+            ? new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 60000 })
+            : await mysql.createConnection({ host, port, user, password, database, connectTimeout: 60000 });
+        if (isPg) await conn.connect();
+
+        const q = async (sql, params) => {
+            if (isPg) return (await conn.query(sql, params || [])).rows;
+            const [r] = await conn.execute(sql, params || []);
+            return r;
+        };
+        const begin    = () => q(isPg ? 'BEGIN' : 'START TRANSACTION');
+        const commit   = () => q('COMMIT');
+        const rollback = () => q('ROLLBACK');
+        const num = (v) => Number(v || 0);
+
+        let done = 0, skipped = 0, failed = 0;
+        let totalItems = 0, totalAmount = 0;
+        const errors = [], results = [];
+
+        try {
+            for (const vn of vns) {
+                const detail = {
+                    vn: vn, financeNumber: null, items: 0, amount: 0,
+                    incomes: [], debtDetailUpdated: 0, debtDetailInserted: 0,
+                    skip: null, error: null
+                };
+                try {
+                    await begin();
+
+                    // ---- 1. เลขการเงินของวิสิตนี้ ----
+                    const debt = await q(
+                        `SELECT debt_id, finance_number FROM rcpt_debt
+                         WHERE vn = ${P(1)} ORDER BY debt_id DESC`, [vn]);
+                    if (!debt.length) {
+                        await rollback();
+                        detail.skip = 'วิสิตนี้ยังไม่มีใบแจ้งหนี้ใน rcpt_debt';
+                        skipped++; results.push(detail); continue;
+                    }
+                    const debtId = debt[0].debt_id;
+                    let fin = String(debt[0].finance_number || '').trim();
+
+                    if (fin === '' || fin === '0') {
+                        // ใบแจ้งหนี้ไม่มีเลข ลองเอาจากรายการอื่นในวิสิตเดียวกัน
+                        const sib = await q(
+                            `SELECT finance_number FROM opitemrece
+                             WHERE vn = ${P(1)} AND NOT (${noFin('opitemrece')})`, [vn]);
+                        fin = sib.length ? String(sib[0].finance_number || '').trim() : '';
+                    }
+                    if (fin === '' || fin === '0') {
+                        await rollback();
+                        detail.skip = 'ไม่พบเลขการเงินของวิสิตนี้ทั้งในใบแจ้งหนี้และในรายการค่าใช้จ่าย';
+                        skipped++; results.push(detail); continue;
+                    }
+                    detail.financeNumber = fin;
+
+                    // ---- เก็บยอดของรายการที่ยังไม่มีเลข ก่อนจะไปเติมเลขให้ ----
+                    // แยกตาม income เพราะ rcpt_debt_detail เก็บยอดแยกตาม income
+                    // นับเฉพาะ paidst 02 ให้ตรงกับยอดที่เก็บในใบแจ้งหนี้
+                    const groups = await q(
+                        `SELECT income, SUM(sum_price) AS add_amount, COUNT(*) AS cnt
+                         FROM opitemrece
+                         WHERE vn = ${P(1)} AND ${noFin('opitemrece')} AND paidst = '02'
+                         GROUP BY income`, [vn]);
+
+                    const allEmpty = await q(
+                        `SELECT COUNT(*) AS cnt FROM opitemrece
+                         WHERE vn = ${P(1)} AND ${noFin('opitemrece')}`, [vn]);
+                    const emptyCount = num(allEmpty[0] && (allEmpty[0].cnt !== undefined ? allEmpty[0].cnt : allEmpty[0].CNT));
+
+                    if (!emptyCount) {
+                        await rollback();
+                        detail.skip = 'ทุกรายการมีเลขการเงินครบแล้ว';
+                        skipped++; results.push(detail); continue;
+                    }
+
+                    // ---- 2. เติมเลขการเงินให้รายการที่ค้าง ----
+                    if (isPg) {
+                        await conn.query(
+                            `UPDATE opitemrece SET finance_number = $2
+                             WHERE vn = $1 AND ${noFin('opitemrece')}`, [vn, fin]);
+                    } else {
+                        await conn.execute(
+                            `UPDATE opitemrece SET finance_number = ?
+                             WHERE vn = ? AND ${noFin('opitemrece')}`, [fin, vn]);
+                    }
+                    detail.items = emptyCount;
+                    totalItems += emptyCount;
+
+                    // ยอดที่ต้องบวกเข้าใบแจ้งหนี้ — ไม่มีรายการเบิกได้ค้างเลยก็เป็น 0
+                    const addTotal = groups.reduce((a, g) => a + num(g.add_amount !== undefined ? g.add_amount : g.ADD_AMOUNT), 0);
+                    detail.amount = addTotal;
+                    totalAmount += addTotal;
+
+                    if (addTotal > 0) {
+                        // ---- 3. ยอดรวมในใบแจ้งหนี้ ----
+                        // MySQL ใช้ ? แบบนับตำแหน่ง ลำดับพารามิเตอร์จึงต่างจาก PostgreSQL
+                        await q(
+                            isPg
+                                ? `UPDATE rcpt_debt
+                                   SET amount = COALESCE(amount, 0) + $2,
+                                       total_amount = COALESCE(total_amount, 0) + $2
+                                   WHERE debt_id = $1`
+                                : `UPDATE rcpt_debt
+                                   SET amount = COALESCE(amount, 0) + ?,
+                                       total_amount = COALESCE(total_amount, 0) + ?
+                                   WHERE debt_id = ?`,
+                            isPg ? [debtId, addTotal] : [addTotal, addTotal, debtId]);
+
+                        // ---- 4. ยอดแยกตาม income ----
+                        for (const g of groups) {
+                            const income = g.income !== undefined ? g.income : g.INCOME;
+                            const amt = num(g.add_amount !== undefined ? g.add_amount : g.ADD_AMOUNT);
+                            if (!amt) continue;
+
+                            const hit = await q(
+                                `SELECT 1 AS x FROM rcpt_debt_detail
+                                 WHERE debt_id = ${P(1)} AND income = ${P(2)}`, [debtId, income]);
+
+                            if (hit.length) {
+                                await q(
+                                    isPg
+                                        ? `UPDATE rcpt_debt_detail
+                                           SET amount = COALESCE(amount, 0) + $3,
+                                               total_amount = COALESCE(total_amount, 0) + $3
+                                           WHERE debt_id = $1 AND income = $2`
+                                        : `UPDATE rcpt_debt_detail
+                                           SET amount = COALESCE(amount, 0) + ?,
+                                               total_amount = COALESCE(total_amount, 0) + ?
+                                           WHERE debt_id = ? AND income = ?`,
+                                    isPg ? [debtId, income, amt] : [amt, amt, debtId, income]);
+                                detail.debtDetailUpdated++;
+                            } else {
+                                // กลุ่ม income นี้ยังไม่เคยมีในใบ เพิ่มแถวใหม่
+                                await q(
+                                    isPg
+                                        ? `INSERT INTO rcpt_debt_detail (debt_id, income, amount, discount, total_amount, special_discount)
+                                           VALUES ($1, $2, $3, 0, $3, 0)`
+                                        : `INSERT INTO rcpt_debt_detail (debt_id, income, amount, discount, total_amount, special_discount)
+                                           VALUES (?, ?, ?, 0, ?, 0)`,
+                                    isPg ? [debtId, income, amt] : [debtId, income, amt, amt]);
+                                detail.debtDetailInserted++;
+                            }
+                            detail.incomes.push({ income: income, amount: amt });
+                        }
+                    }
+
+                    await commit();
+                    done++;
+                } catch (e) {
+                    try { await rollback(); } catch (_) {}
+                    detail.error = e.message; failed++; errors.push(`${vn}: ${e.message}`);
+                }
+                results.push(detail);
+            }
+        } finally {
+            await conn.end();
+        }
+
+        res.json({
+            success: true,
+            done, skipped, failed, totalItems, totalAmount, errors, results
+        });
+    } catch (error) {
+        console.error('fix-ssop-nofinance error:', error);
+        res.json({ success: false, error: error.message });
+    } finally {
+        unlock();
+    }
+});
+
+// 5b-5. ป้องกัน S40 (หน้า SSOP) และ S40 / T52 (หน้า CSOP)
+// ใช้ตัวเดียวกัน ต่างกันที่ hipdata_code ที่ส่งมา (SSS หรือ OFC)
+// ----------------------------------------------------------------------------
+// วิสิตสิทธิประกันสังคมที่ยังไม่มีผลวินิจฉัยโรค คือไม่มีแถวใน ovstdiag ที่ icd10
+// ขึ้นต้นด้วยตัวอักษรเลย (แถวที่เป็นตัวเลขล้วนคือ ICD9 ไม่นับเป็นวินิจฉัยโรค)
+// ระบบจะไปหาวินิจฉัยหลัก (diagtype = '1') ครั้งสุดท้ายที่คนไข้คนนั้นเคยมารับบริการ
+// มาแสดงไว้ให้ ผู้ใช้เลือกได้ว่าจะกดอัพเดทลงวิสิตนี้ หรือจะ export ให้เวชสถิติลงเอง
+const S40_DIAGTYPE = '1';           // วินิจฉัยหลัก
+
+app.post('/api/get-ssop-nodiag', async (req, res) => {
+    try {
+        const cfg = req.body;
+        const { dateFrom, dateTo, hipdata_code } = cfg;
+        const isPg = cfg.type === 'postgresql';
+        const ph = (n) => isPg ? ('$' + n) : '?';
+        const hipdataCode = hipdata_code || 'SSS';
+
+        // "เป็นวินิจฉัยโรค" = รหัสขึ้นต้นด้วยตัวอักษร
+        const isDx = (a) => isPg ? `${a}.icd10 ~ '^[A-Za-z]'` : `${a}.icd10 REGEXP '^[A-Za-z]'`;
+
+        // ชื่อโรคมีในตาราง icd101 ของ HOSxP แต่บางฐานอาจไม่มี จึงเช็คก่อน
+        const hasIcdName = await fsHasColumn(cfg, 'icd101', 'name');
+
+        // วินิจฉัยหลักครั้งสุดท้ายก่อนหน้าวิสิตนี้ ของคนไข้คนเดียวกัน
+        // เรียงด้วย วันที่ > เวลา > id เพื่อให้ได้แถวเดิมทุกครั้งที่ถาม
+        const lastDx = (col) => `(
+                    SELECT ${col} FROM ovstdiag dx
+                    JOIN ovst o2 ON o2.vn = dx.vn
+                    WHERE o2.hn = ov.hn AND dx.diagtype = '${S40_DIAGTYPE}' AND dx.vn <> ov.vn
+                        AND ${isDx('dx')}
+                        AND (o2.vstdate < ov.vstdate
+                             OR (o2.vstdate = ov.vstdate AND o2.vsttime < ov.vsttime))
+                    ORDER BY o2.vstdate DESC, o2.vsttime DESC, dx.ovst_diag_id DESC
+                    LIMIT 1)`;
+
+        const nameExpr = hasIcdName
+            ? `(SELECT ic.name FROM icd101 ic WHERE ic.code = ${lastDx('dx.icd10')})`
+            : `NULL`;
+
+        // ชื่อแพทย์ผู้วินิจฉัยเดิม — คนเดียวกับที่จะถูกลงชื่อในแถวที่ insert
+        const hasDoctorName = await fsHasColumn(cfg, 'doctor', 'name');
+        const docNameExpr = hasDoctorName
+            ? `(SELECT dc.name FROM doctor dc WHERE dc.code = ${lastDx('dx.doctor')})`
+            : `NULL`;
+
+        // รหัสที่มีอยู่ในวิสิต (ปกติจะเป็น ICD9 ตัวเลขล้วน) ไว้ดูว่าไม่ได้ว่างเปล่าไปเสียทีเดียว
+        const inVisitAgg = fsAgg(isPg, 'd2.icd10', `FROM ovstdiag d2 WHERE d2.vn = ov.vn`);
+
+        const sql = `
+            SELECT
+                ov.vstdate                                   AS "วันที่รับบริการ",
+                ov.vsttime                                   AS "เวลารับบริการ",
+                ov.hn                                        AS "HN",
+                ov.vn                                        AS "VN",
+                CONCAT(p.pname, p.fname, ' ', p.lname)       AS "ชื่อ-นามสกุล",
+                p.cid                                        AS "เลขบัตรประชาชน",
+                (SELECT vp1.pttype FROM visit_pttype vp1
+                     WHERE vp1.vn = ov.vn
+                         AND vp1.pttype IN (SELECT pt1.pttype FROM pttype pt1 WHERE pt1.hipdata_code = '${hipdataCode}')
+                     ORDER BY vp1.pttype LIMIT 1)                                AS "รหัสสิทธิ",
+                (SELECT ptn.name FROM pttype ptn WHERE ptn.pttype = (SELECT vp1.pttype FROM visit_pttype vp1
+                     WHERE vp1.vn = ov.vn
+                         AND vp1.pttype IN (SELECT pt1.pttype FROM pttype pt1 WHERE pt1.hipdata_code = '${hipdataCode}')
+                     ORDER BY vp1.pttype LIMIT 1))
+                                                             AS "ชื่อสิทธิ",
+                ${lastDx('dx.icd10')}                        AS "วินิจฉัยเดิม",
+                ${nameExpr}                                  AS "ชื่อโรค",
+                ${lastDx('dx.doctor')}                       AS "รหัสแพทย์เดิม",
+                ${docNameExpr}                               AS "แพทย์ผู้วินิจฉัยเดิม",
+                ${lastDx('o2.vstdate')}                      AS "วันที่วินิจฉัยเดิม",
+                ${lastDx('dx.vn')}                           AS "VN ที่วินิจฉัยเดิม",
+                ${inVisitAgg}                                AS "รหัสที่มีในวิสิต"
+            FROM ovst ov
+            LEFT  JOIN patient p       ON p.hn = ov.hn
+            WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- สิทธิประกันสังคม (หนึ่งวิสิตอาจมีหลายแถวใน visit_pttype จึงใช้ EXISTS)
+                AND EXISTS (
+                    SELECT 1 FROM visit_pttype vpx
+                    WHERE vpx.vn = ov.vn
+                        AND vpx.pttype IN (
+                            SELECT pt2.pttype FROM pttype pt2 WHERE pt2.hipdata_code = '${hipdataCode}'
+                        )
+                )
+                -- ยังไม่มีผลวินิจฉัยโรคในวิสิตนี้
+                AND NOT EXISTS (
+                    SELECT 1 FROM ovstdiag dn
+                    WHERE dn.vn = ov.vn AND ${isDx('dn')}
+                )
+            ORDER BY ov.vstdate, ov.vn
+        `;
+
+        const raw = fsNormRows(await fsRun(cfg, sql, [dateFrom, dateTo]));
+
+        const rows = raw.map(r => {
+            const old = String(r['วินิจฉัยเดิม'] || '').trim();
+            const o = {
+                'วันที่รับบริการ': r['วันที่รับบริการ'],
+                'เวลารับบริการ': r['เวลารับบริการ'],
+                'HN': r['HN'], 'VN': r['VN'],
+                'สถานะ': old ? 'มีวินิจฉัยเดิมให้อัพเดท' : 'ไม่พบวินิจฉัยเดิม',
+                'วินิจฉัยเดิม': old || '-',
+                'ชื่อโรค': r['ชื่อโรค'] || '',
+                'แพทย์ผู้วินิจฉัยเดิม': [r['รหัสแพทย์เดิม'], r['แพทย์ผู้วินิจฉัยเดิม']]
+                    .filter(function (x) { return x !== null && x !== undefined && String(x).trim() !== ''; })
+                    .join(' · ') || '-',
+                'วันที่วินิจฉัยเดิม': fsDateOnly(r['วันที่วินิจฉัยเดิม']),
+                'VN ที่วินิจฉัยเดิม': r['VN ที่วินิจฉัยเดิม'] || '-',
+                'ชื่อ-นามสกุล': r['ชื่อ-นามสกุล'],
+                'เลขบัตรประชาชน': r['เลขบัตรประชาชน'],
+                'รหัสสิทธิ': r['รหัสสิทธิ'],
+                'ชื่อสิทธิ': r['ชื่อสิทธิ'],
+                'รหัสที่มีในวิสิต': r['รหัสที่มีในวิสิต'] || '-'
+            };
+            // ไม่พบวินิจฉัยเดิม = Tools อัพเดทให้ไม่ได้ ต้องให้เวชสถิติลงเอง
+            o['_bad'] = old ? [] : ['สถานะ', 'วินิจฉัยเดิม'];
+            return o;
+        });
+
+        const canFix = rows.filter(r => r['สถานะ'] === 'มีวินิจฉัยเดิมให้อัพเดท').length;
+
+        console.log(`[get-ssop-nodiag] ${dateFrom} - ${dateTo} พบ ${rows.length} วิสิต · อัพเดทได้ ${canFix}`);
+        res.json({
+            success: true, data: rows, count: rows.length,
+            canFix, noOldDx: rows.length - canFix, hasIcdName
+        });
+    } catch (error) {
+        console.error('get-ssop-nodiag error:', error);
+        res.json({ success: false, error: error.message });
+    }
+});
+
+
+// ============================================================================
+// ป้องกัน S40 — อัพเดทวินิจฉัยเดิมลงวิสิตที่เลือก
+// ----------------------------------------------------------------------------
+// หาวินิจฉัยเดิมใหม่ฝั่ง server ทุกครั้ง ไม่เชื่อค่าที่หน้าเว็บส่งมา
+// ข้ามวิสิตที่มีวินิจฉัยแล้ว และวิสิตที่ไม่มีวินิจฉัยเดิมให้ยก
+// ============================================================================
+app.post('/api/fix-ssop-nodiag', async (req, res) => {
+    const unlock = await fsLockWrites();   // ต่อคิว กันชนกับคำขอเขียนอื่น
+    try {
+        const { host, port, database, user, password, type, vns } = req.body;
+        if (!vns || !vns.length) return res.json({ success: false, error: 'ไม่มีรายการที่เลือก' });
+
+        const isPg = type === 'postgresql';
+        const P = (n) => isPg ? ('$' + n) : '?';
+        const isDx = (a) => isPg ? `${a}.icd10 ~ '^[A-Za-z]'` : `${a}.icd10 REGEXP '^[A-Za-z]'`;
+
+        const conn = isPg
+            ? new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 60000 })
+            : await mysql.createConnection({ host, port, user, password, database, connectTimeout: 60000 });
+        if (isPg) await conn.connect();
+
+        const q = async (sql, params) => {
+            if (isPg) return (await conn.query(sql, params || [])).rows;
+            const [r] = await conn.execute(sql, params || []);
+            return r;
+        };
+
+        let added = 0, skipped = 0, failed = 0;
+        const errors = [], results = [];
+
+        try {
+            for (const vn of vns) {
+                const detail = { vn: vn, icd10: null, fromVn: null, skip: null, error: null };
+                try {
+                    const ov = await q(
+                        `SELECT vn, hn, vstdate, vsttime, doctor FROM ovst WHERE vn = ${P(1)}`, [vn]);
+                    if (!ov.length) { detail.skip = 'ไม่พบวิสิตนี้'; skipped++; results.push(detail); continue; }
+                    const v = ov[0];
+
+                    // มีวินิจฉัยแล้วก็ไม่ต้องทำอะไร
+                    const has = await q(
+                        `SELECT 1 AS x FROM ovstdiag dn WHERE dn.vn = ${P(1)} AND ${isDx('dn')}`, [vn]);
+                    if (has.length) { detail.skip = 'วิสิตนี้มีผลวินิจฉัยแล้ว'; skipped++; results.push(detail); continue; }
+
+                    // วินิจฉัยหลักครั้งสุดท้ายก่อนหน้าวิสิตนี้
+                    const prev = await q(
+                        `SELECT dx.icd10, dx.vn AS from_vn, o2.vstdate AS from_date, dx.doctor AS from_doctor
+                         FROM ovstdiag dx
+                         JOIN ovst o2 ON o2.vn = dx.vn
+                         WHERE o2.hn = ${P(2)} AND dx.diagtype = '${S40_DIAGTYPE}' AND dx.vn <> ${P(1)}
+                             AND ${isDx('dx')}
+                             AND (o2.vstdate < ${P(3)}
+                                  OR (o2.vstdate = ${P(3)} AND o2.vsttime < ${P(4)}))
+                         ORDER BY o2.vstdate DESC, o2.vsttime DESC, dx.ovst_diag_id DESC
+                         LIMIT 1`,
+                        isPg ? [vn, v.hn, v.vstdate, v.vsttime]
+                             : [v.hn, vn, v.vstdate, v.vstdate, v.vsttime]);
+
+                    if (!prev.length) {
+                        detail.skip = 'ไม่พบวินิจฉัยเดิมของคนไข้รายนี้ ต้องให้เวชสถิติลงข้อมูลเอง';
+                        skipped++; results.push(detail); continue;
+                    }
+
+                    const code = String(prev[0].icd10).trim();
+                    detail.icd10 = code;
+                    detail.fromVn = prev[0].from_vn;
+                    // ลงชื่อแพทย์ผู้วินิจฉัยเดิม ไม่มีค่อยใช้แพทย์ของวิสิตนี้แทน
+                    const dxDoctor = String(prev[0].from_doctor || '').trim() || v.doctor;
+                    detail.doctor = dxDoctor;
+
+                    if (isPg) {
+                        const sid = (await q(`SELECT get_serialnumber('ovst_diag_id') AS sid`))[0].sid;
+                        await q(
+                            `INSERT INTO ovstdiag (ovst_diag_id, vn, icd10, hn, vstdate, vsttime, diagtype, doctor, staff, update_datetime)
+                             VALUES ($1,$2,$3,$4,$5,$6,'${S40_DIAGTYPE}',$7,$8,NOW())`,
+                            [sid, v.vn, code, v.hn, v.vstdate, v.vsttime, dxDoctor, v.doctor]);
+                    } else {
+                        await q(
+                            `INSERT INTO ovstdiag (ovst_diag_id, vn, icd10, hn, vstdate, vsttime, diagtype, doctor, staff, update_datetime)
+                             VALUES (get_serialnumber('ovst_diag_id'),?,?,?,?,?,'${S40_DIAGTYPE}',?,?,NOW())`,
+                            [v.vn, code, v.hn, v.vstdate, v.vsttime, dxDoctor, v.doctor]);
+                    }
+                    added++;
+                } catch (e) {
+                    detail.error = e.message; failed++; errors.push(`${vn}: ${e.message}`);
+                }
+                results.push(detail);
+            }
+        } finally {
+            await conn.end();
+        }
+
+        res.json({ success: true, added, skipped, failed, errors, results });
+    } catch (error) {
+        console.error('fix-ssop-nodiag error:', error);
+        res.json({ success: false, error: error.message });
+    } finally {
+        unlock();
+    }
+});
+
 // 5c. ดึงรายการค่าใช้จ่าย opitemrece สำหรับ VN
 app.post('/api/get-vn-expenses', async (req, res) => {
     try {
@@ -1100,7 +1669,7 @@ app.post('/api/get-vn-expenses', async (req, res) => {
                 (CASE WHEN n.unit IS NULL THEN s.units ELSE n.unit END) AS unit, op.sum_price
             FROM opitemrece op
             LEFT JOIN s_drugitems s ON s.icode = op.icode
-            LEFT JOIN nondrugitems n ON n.icode = op.icode AND op.icode LIKE '3%'
+            LEFT JOIN nondrugitems n ON n.icode = op.icode AND op.income NOT IN ('03','04','17')
             WHERE op.vn = $1
         `;
         const myQuery = `
@@ -1108,7 +1677,7 @@ app.post('/api/get-vn-expenses', async (req, res) => {
                 (CASE WHEN n.unit IS NULL THEN s.units ELSE n.unit END) AS unit, op.sum_price
             FROM opitemrece op
             LEFT JOIN s_drugitems s ON s.icode = op.icode
-            LEFT JOIN nondrugitems n ON n.icode = op.icode AND op.icode LIKE '3%'
+            LEFT JOIN nondrugitems n ON n.icode = op.icode AND op.income NOT IN ('03','04','17')
             WHERE op.vn = ?
         `;
         if (isPg) {
@@ -1165,11 +1734,13 @@ app.post('/api/create-rcpt-debt', async (req, res) => {
                 DELETE FROM opd_opi_hos_guid_transfer
                 WHERE hos_guid IN (SELECT hos_guid FROM opitemrece WHERE vn = $1)
             `, [vn]);
+            // ผูกเฉพาะรายการที่ต้องส่งเบิก (paidst = 02) เข้ากับใบแจ้งหนี้ใบนี้
+            // รายการ paidst อื่นเป็นเงินสด/ลูกหนี้อื่น ไม่ควรถูกกวาดเข้าใบเดียวกัน
             await client.query(`
                 INSERT INTO opd_opi_hos_guid_transfer(opi_guid, hos_guid, vn, opd_opi_fn_tr_list_id)
                 SELECT oi.hos_guid, oi.hos_guid, oi.vn, $2
                 FROM opitemrece oi
-                WHERE oi.vn = $1
+                WHERE oi.vn = $1 AND oi.paidst = '02'
             `, [vn, newTrListId]);
             console.log(`[create-rcpt-debt] Step 2 done`);
 
@@ -1182,7 +1753,7 @@ app.post('/api/create-rcpt-debt', async (req, res) => {
                     SUM(CASE WHEN op.paidst='03' THEN op.sum_price ELSE 0 END),
                     SUM(op.sum_price),'0','1000','0','0'
                 FROM opitemrece op
-                WHERE op.vn=$1
+                WHERE op.vn=$1 AND op.paidst = '02'
                 GROUP BY op.income,op.pttype
             `, [vn, newTrListId]);
             console.log(`[create-rcpt-debt] Step 3 done`);
@@ -1284,11 +1855,11 @@ app.post('/api/create-rcpt-debt', async (req, res) => {
 
             // Step 9: update opitemrece.finance_number = opd_opi_fn_cr_list.finance_number
             // HOSxP cancel chain clears opitemrece WHERE finance_number = cr_list.finance_number → must match
-            // Update ALL rows (not just NULL) so VNs with stale finance_number are also covered
+            // ใส่เลขการเงินเฉพาะรายการ paidst = 02 เท่านั้น รายการอื่นไม่ได้อยู่ในใบแจ้งหนี้ใบนี้
             await client.query(`
                 UPDATE opitemrece
                 SET finance_number = $2
-                WHERE vn = $1
+                WHERE vn = $1 AND paidst = '02'
             `, [vn, newFinanceNumber]);
             console.log(`[create-rcpt-debt] Step 9 done — finance_number(cr_list.finance_number)=${newFinanceNumber}`);
 
@@ -1347,7 +1918,7 @@ app.post('/api/debug-billtran', async (req, res) => {
                 const lst = selectedPttypes.map(p => `'${p}'`).join(',');
                 combinedSql += ` AND vp.pttype IN (${lst})`;
             }
-            combinedSql += ` AND ov.vn IN (SELECT vn FROM opitemrece WHERE vstdate::date BETWEEN $1 AND $2 AND paidst = '02')`;
+            combinedSql += ` AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ov.vn AND opx2.vstdate BETWEEN $1 AND $2 AND opx2.paidst = '02')`;
             const r4 = await client.query(combinedSql, [dateFrom, dateTo]);
             results.after_paidst_filter = r4.rows[0].cnt;
 
@@ -1358,7 +1929,7 @@ app.post('/api/debug-billtran', async (req, res) => {
                 const lst = selectedPttypes.map(p => `'${p}'`).join(',');
                 fullSql += ` AND vp.pttype IN (${lst})`;
             }
-            fullSql += ` AND ov.vn IN (SELECT vn FROM opitemrece WHERE vstdate::date BETWEEN $1 AND $2 AND paidst = '02') AND rd.total_amount > 0`;
+            fullSql += ` AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ov.vn AND opx2.vstdate BETWEEN $1 AND $2 AND opx2.paidst = '02') AND rd.total_amount > 0`;
             const r5 = await client.query(fullSql, [dateFrom, dateTo]);
             results.after_total_amount_filter = r5.rows[0].cnt;
 
@@ -1394,54 +1965,60 @@ app.post('/api/get-billitems', async (req, res) => {
             await client.connect();
 
             const query = `
+                WITH ov AS MATERIALIZED (
+                    SELECT ovsrc.hn, ovsrc.vn, ovsrc.vstdate FROM ovst ovsrc
+                    WHERE ovsrc.vstdate BETWEEN $1 AND $2
+                    ${pttypeCondition.replace(/\bov\./g, 'ovsrc.')}
+                    AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ovsrc.vn AND opx2.vstdate BETWEEN $1 AND $2 AND opx2.paidst = '02')
+                )
                 SELECT ov.hn, CONCAT(pt.pname, pt.fname,' ',pt.lname) AS ptname, ov.vn,
                     rd.debt_id AS invno, (CASE WHEN rd.debt_id IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_debt_id,
                     ov.vstdate,
                     substring(dc.chrgitem_code1,1,1) AS billmuad,
                     (CASE WHEN dc.chrgitem_code1 IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_billmuad,
+                    op.hos_guid,
                     op.icode,
-                    (CASE WHEN op.income = '03' THEN dr.sks_drug_code ELSE n.billcode END) AS stdcode,
-                    (CASE WHEN dr.sks_drug_code IS NOT NULL OR n.billcode IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_stdcode,
-                    (CASE WHEN op.income = '03' THEN CONCAT(dr.name,' ',dr.strength,' ',dr.units) ELSE n.name END) AS "desc",
+                    op.income,
+                    (CASE WHEN op.income IN ('03','04','17') THEN dr.sks_drug_code ELSE n.billcode END) AS stdcode,
+                    (CASE
+                        WHEN op.income IN ('03','04','17')
+                            THEN (CASE WHEN COALESCE(TRIM(dr.sks_drug_code),'') = '' THEN 'N' ELSE 'Y' END)
+                        ELSE (CASE WHEN COALESCE(TRIM(n.billcode),'') = '' AND op.paidst = '02' THEN 'N' ELSE 'Y' END)
+                    END) AS check_stdcode,
+                    (CASE WHEN op.income IN ('03','04','17') THEN CONCAT(dr.name,' ',dr.strength,' ',dr.units) ELSE n.name END) AS "desc",
                     op.qty,
                     (CASE WHEN op.qty IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_qty,
                     op.unitprice AS up,
                     (CASE WHEN op.unitprice IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_up,
                     op.sum_price AS chargeamt,
                     (CASE WHEN op.sum_price IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_chargeamt,
-                    (CASE WHEN op.income IN ('03','17') THEN dr.sks_price ELSE n.sks_coverage_price END) AS claimup,
+                    (CASE WHEN op.income IN ('03','04','17') THEN dr.sks_price ELSE n.sks_coverage_price END) AS claimup,
                     (CASE WHEN (dr.sks_price IS NOT NULL OR n.sks_coverage_price IS NOT NULL OR dr.sks_price > 0 OR n.sks_coverage_price > 0) THEN 'Y' ELSE 'N' END) AS check_claimup,
                     (op.qty * op.unitprice) AS claimamount, ds.icode AS ds_icode,
                     (CASE
-                        WHEN ((n.sks_coverage_price > 0 AND (n.enable_sks_opd = 'N' OR n.enable_sks_opd = '' OR n.enable_sks_opd IS NULL))
-                            OR (dr.sks_price > 0 AND ds.icode IS NULL)) THEN 'N'
-                        WHEN ((n.sks_coverage_price < 1 AND (n.enable_sks_opd = 'N' OR n.enable_sks_opd = '' OR n.enable_sks_opd IS NULL))
-                            OR (dr.sks_price < 1 AND ds.icode IS NULL)) THEN 'N'
-                        WHEN ((n.sks_coverage_price < 1 AND (n.enable_sks_opd = 'Y' OR n.enable_sks_opd <> '' OR n.enable_sks_opd IS NOT NULL))
-                            OR (dr.sks_price < 1 AND ds.icode IS NOT NULL)) THEN 'N'
-                        ELSE 'Y'
+                        WHEN op.income IN ('03','04','17')
+                            THEN (CASE WHEN COALESCE(dr.sks_price, 0) >= 1 AND ds.icode IS NOT NULL THEN 'Y' ELSE 'N' END)
+                        ELSE (CASE WHEN COALESCE(n.sks_coverage_price, 0) >= 1 AND n.enable_sks_opd = 'Y' THEN 'Y' ELSE 'N' END)
                     END) AS check_claimamount,
                     ov.vn AS svrefid, 'OP1' AS claimcat,
-                    (CASE WHEN (ds.icode IS NOT NULL OR n.enable_sks_opd = 'Y') THEN 'Y' ELSE 'N' END) AS enable_sks_opd
-                FROM ovst ov
+                    (CASE WHEN op.income IN ('03','04','17') THEN (CASE WHEN ds.icode IS NOT NULL THEN 'Y' ELSE 'N' END)
+                        ELSE (CASE WHEN n.enable_sks_opd = 'Y' THEN 'Y' ELSE 'N' END) END) AS enable_sks_opd
+                FROM ov
                     LEFT JOIN opitemrece op ON op.vn = ov.vn
-                    LEFT JOIN rcpt_debt rd ON rd.vn = ov.vn
+                    LEFT JOIN rcpt_debt rd ON rd.debt_id = (
+                        SELECT MAX(rd2.debt_id) FROM rcpt_debt rd2
+                        WHERE rd2.vn = ov.vn AND rd2.total_amount > 0)
                     LEFT JOIN nondrugitems n ON n.icode = op.icode
-                    LEFT JOIN rcpt_debt_detail rdd ON rdd.debt_id = rd.debt_id
                     LEFT JOIN drugitems dr ON dr.icode = op.icode
-                    LEFT JOIN nondrugitems_sks_bc ns ON ns.icode = n.icode
                     LEFT JOIN patient pt ON pt.hn = ov.hn
                     LEFT JOIN income ic ON ic.income = op.income
                     LEFT JOIN drg_chrgitem dc ON dc.drg_chrgitem_id = ic.drg_chrgitem_id
                     LEFT JOIN drugitems_sks ds ON ds.icode = dr.icode
-                WHERE ov.vstdate BETWEEN $1 AND $2
-                ${pttypeCondition}
-                AND ov.vn IN (SELECT vn FROM opitemrece WHERE vstdate::date BETWEEN $1 AND $2 AND paidst = '02')
-                GROUP BY ov.hn, pt.pname, pt.fname, pt.lname, rd.debt_id, ov.vstdate,
+                GROUP BY op.hos_guid, ov.hn, pt.pname, pt.fname, pt.lname, rd.debt_id, ov.vstdate,
                     op.income, dc.chrgitem_code1, ds.icode, op.icode, dr.sks_drug_code, n.billcode,
                     dr.name, dr.strength, dr.units, n.name,
                     op.qty, op.unitprice, op.sum_price, op.paidst, dr.sks_price, n.sks_coverage_price,
-                    rdd.total_amount, ov.vn, n.enable_sks_opd
+                    ov.vn, n.enable_sks_opd
                 LIMIT 1000
             `;
 
@@ -1453,54 +2030,60 @@ app.post('/api/get-billitems', async (req, res) => {
             const connection = await mysql.createConnection({ host, port, user, password, database, connectTimeout: 10000 });
 
             const query = `
+                WITH ov AS (
+                    SELECT ovsrc.hn, ovsrc.vn, ovsrc.vstdate FROM ovst ovsrc
+                    WHERE ovsrc.vstdate BETWEEN ? AND ?
+                    ${pttypeCondition.replace(/\bov\./g, 'ovsrc.')}
+                    AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ovsrc.vn AND opx2.vstdate BETWEEN ? AND ? AND opx2.paidst = '02')
+                )
                 SELECT ov.hn, CONCAT(pt.pname, pt.fname,' ',pt.lname) AS ptname, ov.vn,
                     rd.debt_id AS invno, (CASE WHEN rd.debt_id IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_debt_id,
                     ov.vstdate,
                     substring(dc.chrgitem_code1,1,1) AS billmuad,
                     (CASE WHEN dc.chrgitem_code1 IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_billmuad,
+                    op.hos_guid,
                     op.icode,
-                    (CASE WHEN op.income = '03' THEN dr.sks_drug_code ELSE n.billcode END) AS stdcode,
-                    (CASE WHEN dr.sks_drug_code IS NOT NULL OR n.billcode IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_stdcode,
-                    (CASE WHEN op.income = '03' THEN CONCAT(dr.name,' ',dr.strength,' ',dr.units) ELSE n.name END) AS \`desc\`,
+                    op.income,
+                    (CASE WHEN op.income IN ('03','04','17') THEN dr.sks_drug_code ELSE n.billcode END) AS stdcode,
+                    (CASE
+                        WHEN op.income IN ('03','04','17')
+                            THEN (CASE WHEN COALESCE(TRIM(dr.sks_drug_code),'') = '' THEN 'N' ELSE 'Y' END)
+                        ELSE (CASE WHEN COALESCE(TRIM(n.billcode),'') = '' AND op.paidst = '02' THEN 'N' ELSE 'Y' END)
+                    END) AS check_stdcode,
+                    (CASE WHEN op.income IN ('03','04','17') THEN CONCAT(dr.name,' ',dr.strength,' ',dr.units) ELSE n.name END) AS \`desc\`,
                     op.qty,
                     (CASE WHEN op.qty IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_qty,
                     op.unitprice AS up,
                     (CASE WHEN op.unitprice IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_up,
                     op.sum_price AS chargeamt,
                     (CASE WHEN op.sum_price IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_chargeamt,
-                    (CASE WHEN op.income IN ('03','17') THEN dr.sks_price ELSE n.sks_coverage_price END) AS claimup,
+                    (CASE WHEN op.income IN ('03','04','17') THEN dr.sks_price ELSE n.sks_coverage_price END) AS claimup,
                     (CASE WHEN (dr.sks_price IS NOT NULL OR n.sks_coverage_price IS NOT NULL OR dr.sks_price > 0 OR n.sks_coverage_price > 0) THEN 'Y' ELSE 'N' END) AS check_claimup,
                     (op.qty * op.unitprice) AS claimamount, ds.icode AS ds_icode,
                     (CASE
-                        WHEN ((n.sks_coverage_price > 0 AND (n.enable_sks_opd = 'N' OR n.enable_sks_opd = '' OR n.enable_sks_opd IS NULL))
-                            OR (dr.sks_price > 0 AND ds.icode IS NULL)) THEN 'N'
-                        WHEN ((n.sks_coverage_price < 1 AND (n.enable_sks_opd = 'N' OR n.enable_sks_opd = '' OR n.enable_sks_opd IS NULL))
-                            OR (dr.sks_price < 1 AND ds.icode IS NULL)) THEN 'N'
-                        WHEN ((n.sks_coverage_price < 1 AND (n.enable_sks_opd = 'Y' OR n.enable_sks_opd <> '' OR n.enable_sks_opd IS NOT NULL))
-                            OR (dr.sks_price < 1 AND ds.icode IS NOT NULL)) THEN 'N'
-                        ELSE 'Y'
+                        WHEN op.income IN ('03','04','17')
+                            THEN (CASE WHEN COALESCE(dr.sks_price, 0) >= 1 AND ds.icode IS NOT NULL THEN 'Y' ELSE 'N' END)
+                        ELSE (CASE WHEN COALESCE(n.sks_coverage_price, 0) >= 1 AND n.enable_sks_opd = 'Y' THEN 'Y' ELSE 'N' END)
                     END) AS check_claimamount,
                     ov.vn AS svrefid, 'OP1' AS claimcat,
-                    (CASE WHEN (ds.icode IS NOT NULL OR n.enable_sks_opd = 'Y') THEN 'Y' ELSE 'N' END) AS enable_sks_opd
-                FROM ovst ov
+                    (CASE WHEN op.income IN ('03','04','17') THEN (CASE WHEN ds.icode IS NOT NULL THEN 'Y' ELSE 'N' END)
+                        ELSE (CASE WHEN n.enable_sks_opd = 'Y' THEN 'Y' ELSE 'N' END) END) AS enable_sks_opd
+                FROM ov
                     LEFT JOIN opitemrece op ON op.vn = ov.vn
-                    LEFT JOIN rcpt_debt rd ON rd.vn = ov.vn
+                    LEFT JOIN rcpt_debt rd ON rd.debt_id = (
+                        SELECT MAX(rd2.debt_id) FROM rcpt_debt rd2
+                        WHERE rd2.vn = ov.vn AND rd2.total_amount > 0)
                     LEFT JOIN nondrugitems n ON n.icode = op.icode
-                    LEFT JOIN rcpt_debt_detail rdd ON rdd.debt_id = rd.debt_id
                     LEFT JOIN drugitems dr ON dr.icode = op.icode
-                    LEFT JOIN nondrugitems_sks_bc ns ON ns.icode = n.icode
                     LEFT JOIN patient pt ON pt.hn = ov.hn
                     LEFT JOIN income ic ON ic.income = op.income
                     LEFT JOIN drg_chrgitem dc ON dc.drg_chrgitem_id = ic.drg_chrgitem_id
                     LEFT JOIN drugitems_sks ds ON ds.icode = dr.icode
-                WHERE ov.vstdate BETWEEN ? AND ?
-                ${pttypeCondition}
-                AND ov.vn IN (SELECT vn FROM opitemrece WHERE DATE(vstdate) BETWEEN ? AND ? AND paidst = '02')
-                GROUP BY ov.hn, pt.pname, pt.fname, pt.lname, rd.debt_id, ov.vstdate,
+                GROUP BY op.hos_guid, ov.hn, pt.pname, pt.fname, pt.lname, rd.debt_id, ov.vstdate,
                     op.income, dc.chrgitem_code1, ds.icode, op.icode, dr.sks_drug_code, n.billcode,
                     dr.name, dr.strength, dr.units, n.name,
                     op.qty, op.unitprice, op.sum_price, op.paidst, dr.sks_price, n.sks_coverage_price,
-                    rdd.total_amount, ov.vn, n.enable_sks_opd
+                    ov.vn, n.enable_sks_opd
                 LIMIT 1000
             `;
 
@@ -1562,12 +2145,15 @@ app.post('/api/get-opservice', async (req, res) => {
                   MAX(CASE WHEN di.icd10 IS NOT NULL AND di.icd10<>'' THEN 'Y' ELSE 'N' END) AS check_codeset,
                   MAX(n.billcode) AS stdcode,
                   MAX(CASE WHEN n.billcode IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_stdcode,
+                  MIN(n.icode) AS icode,
+                  MIN(n.name) AS item_name,
+                  ${pg ? "STRING_AGG(DISTINCT CASE WHEN n.icode IS NOT NULL THEN CONCAT(n.icode, ' ', n.name) END, ', ')" : "GROUP_CONCAT(DISTINCT CASE WHEN n.icode IS NOT NULL THEN CONCAT(n.icode, ' ', n.name) END SEPARATOR ', ')"} AS item_list,
                   NULL AS svcharge,
                   (CASE WHEN oa.nextdate IS NOT NULL THEN 'Y' ELSE 'N' END) AS completion,
                   NULL AS svtxcode, 'OPD1' AS claimcat
                 FROM ovst ov
                   LEFT JOIN patient pa ON pa.hn = ov.hn
-                  LEFT JOIN rcpt_debt rc ON rc.vn = ov.vn
+                  LEFT JOIN rcpt_debt rc ON rc.vn = ov.vn AND rc.total_amount > 0
                   LEFT JOIN ovstist ot ON ot.ovstist = ov.ovstist
                   LEFT JOIN ovstost st ON st.ovstost = ov.ovstost
                   LEFT JOIN opitemrece oi ON oi.vn = ov.vn
@@ -1578,7 +2164,7 @@ app.post('/api/get-opservice', async (req, res) => {
                   LEFT JOIN spclty s ON s.spclty = ov.spclty
                 WHERE ov.vstdate BETWEEN ${ph1} AND ${ph2}
                 ${pttypeCondition}
-                AND ov.vn IN (SELECT vn FROM opitemrece WHERE ${pg ? 'vstdate::date' : 'DATE(vstdate)'} BETWEEN ${ph1} AND ${ph2} AND paidst = '02')
+                AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ov.vn AND opx2.vstdate BETWEEN ${ph1} AND ${ph2} AND opx2.paidst = '02')
                 GROUP BY ov.vn, ov.vstdate, ov.vsttime, oa.nextdate,
                   pa.pname, pa.fname, pa.lname, pa.hn, pa.cid,
                   ov.ovstist, ov.ovstost, s.nhso_code, n.billcode, ot.export_code, st.export_code
@@ -1622,6 +2208,12 @@ app.post('/api/get-dispenseditem', async (req, res) => {
         }
 
         const buildQuery = (pg) => `
+            WITH ov AS ${pg ? 'MATERIALIZED ' : ''}(
+              SELECT ovsrc.vn FROM ovst ovsrc
+              WHERE ovsrc.vstdate BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'}
+              ${pttypeCondition.replace(/\bov\./g, 'ovsrc.')}
+              AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ovsrc.vn AND opx2.vstdate BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'} AND opx2.paidst = '02')
+            )
             SELECT od.opi_dispense_id,
               (CASE WHEN od.opi_dispense_id IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_opi_dispense_id,
               op.vn,
@@ -1656,16 +2248,14 @@ app.post('/api/get-dispenseditem', async (req, res) => {
               'multiDisp' AS multiDisp,
               'supplyfor' AS supplyfor
             FROM opitemrece op
-              INNER JOIN ovst ov ON ov.vn = op.vn
+              INNER JOIN ov ON ov.vn = op.vn
               LEFT JOIN opi_dispense od ON od.hos_guid = op.hos_guid
               LEFT JOIN nondrugitems no ON no.icode = op.icode
               LEFT JOIN drugitems di ON di.icode = op.icode
               LEFT JOIN drugusage ds ON ds.drugusage = op.drugusage
             WHERE op.vstdate BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'}
-            ${pttypeCondition}
-            AND ov.vn IN (SELECT vn FROM opitemrece WHERE ${pg ? 'vstdate::date' : 'DATE(vstdate)'} BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'} AND paidst = '02')
             GROUP BY op.vn, od.opi_dispense_id, op.icode, op.qty, op.drugusage, op.vstdate,
-              op.sum_price, no.sks_product_category_id, di.icode, di.sks_drug_code,
+              op.income, op.sum_price, no.sks_product_category_id, di.icode, di.sks_drug_code,
               od.dose, od.unit_name, od.frequency_code, od.usage_unit_code,
               di.units, ds.shortlist, ds.drugusage, op.unitprice, di.sks_reimb_price
             LIMIT 1000
@@ -1690,6 +2280,219 @@ app.post('/api/get-dispenseditem', async (req, res) => {
 });
 
 // 8b. ดึงข้อมูล DispensedItem สำหรับ CSOP (เบิกจ่ายตรงข้าราชการ)
+// CSOP — ป้องกัน T84 และ T72
+// ----------------------------------------------------------------------------
+// สองเมนูนี้ทำงานเหมือนกันคือ ลบรายการค่าบริการ 50 บาท (billcode 55020 / 55021)
+// ออกจากวิสิตที่ไม่ควรมี ต่างกันแค่เงื่อนไขว่า "วิสิตแบบไหนที่ไม่ควรมี"
+//   T84  วิสิตที่ไม่มียา (ไม่มีรายการหมวด income 03 หรือ 17)
+//   T72  วิสิตที่มีค่าบริการ billcode 21301 อยู่ด้วย
+// จึงใช้โค้ดชุดเดียวกัน แยกเงื่อนไขไว้ในตารางสเปกด้านล่าง
+const T84_BILLCODE = ['55020', '55021'];   // ค่าบริการ 50 บาท ตัวที่จะถูกลบ
+const T84_DRUG_INCOME = ['03', '17'];      // หมวดที่ถือว่าเป็นยา
+
+const CSOP_FEE_MENUS = {
+    t84: {
+        label: 'T84',
+        // ไม่มียาในวิสิตนี้
+        where: (q) => `NOT EXISTS (
+                    SELECT 1 FROM opitemrece od
+                    WHERE od.vn = ov.vn AND od.income IN (${q(T84_DRUG_INCOME)})
+                )`,
+        // ตรวจซ้ำก่อนลบ — ยังเข้าเงื่อนไขอยู่ไหม
+        recheck: (P, q) => ({
+            sql: `SELECT 1 AS x FROM opitemrece od
+                  WHERE od.vn = ${P(1)} AND od.income IN (${q(T84_DRUG_INCOME)})`,
+            wantRows: false,   // ต้องไม่เจอ (ไม่มียา) ถึงจะลบได้
+            skipMsg: 'วิสิตนี้มีรายการยาแล้ว ค่าบริการเบิกได้ตามปกติ'
+        })
+    },
+    t72: {
+        label: 'T72',
+        // มีค่าบริการ billcode 21301 อยู่ด้วย
+        where: (q) => `EXISTS (
+                    SELECT 1 FROM opitemrece o21
+                    JOIN nondrugitems n21 ON n21.icode = o21.icode
+                    WHERE o21.vn = ov.vn AND n21.billcode = '21301'
+                )`,
+        recheck: (P, q) => ({
+            sql: `SELECT 1 AS x FROM opitemrece o21
+                  JOIN nondrugitems n21 ON n21.icode = o21.icode
+                  WHERE o21.vn = ${P(1)} AND n21.billcode = '21301'`,
+            wantRows: true,    // ต้องเจอ 21301 ถึงจะลบได้
+            skipMsg: 'วิสิตนี้ไม่มีค่าบริการ billcode 21301 แล้ว'
+        })
+    }
+};
+
+// ---------------- หน้าทะเบียน ----------------
+async function csopFeeList(req, res, menu) {
+    try {
+        const S = CSOP_FEE_MENUS[menu];
+        const cfg = req.body;
+        const { dateFrom, dateTo, hipdata_code } = cfg;
+        const isPg = cfg.type === 'postgresql';
+        const ph = (n) => isPg ? ('$' + n) : '?';
+        const q = (list) => list.map(c => `'${c}'`).join(',');
+        const hipdataCode = hipdata_code || 'OFC';
+
+        // รายการค่าบริการ 50 บาทที่ติดอยู่ในวิสิต
+        const feeJoin = `FROM opitemrece of2
+                         JOIN nondrugitems nf ON nf.icode = of2.icode
+                         WHERE of2.vn = ov.vn AND nf.billcode IN (${q(T84_BILLCODE)})`;
+
+        const feeNameAgg = fsAgg(isPg, 'nf.name', feeJoin);
+        const feeCodeAgg = fsAgg(isPg, 'nf.billcode', feeJoin);
+        const billAgg    = fsAgg(isPg, 'nb.billcode',
+            `FROM opitemrece ob2 JOIN nondrugitems nb ON nb.icode = ob2.icode
+             WHERE ob2.vn = ov.vn AND nb.billcode IS NOT NULL AND nb.billcode <> ''`);
+        const incomeAgg  = fsAgg(isPg, 'oi2.income',
+            `FROM opitemrece oi2 WHERE oi2.vn = ov.vn AND oi2.income IS NOT NULL AND oi2.income <> ''`);
+
+        const sql = `
+            SELECT
+                ov.vstdate                                   AS "วันที่รับบริการ",
+                ov.vsttime                                   AS "เวลารับบริการ",
+                ov.hn                                        AS "HN",
+                ov.vn                                        AS "VN",
+                CONCAT(p.pname, p.fname, ' ', p.lname)       AS "ชื่อ-นามสกุล",
+                p.cid                                        AS "เลขบัตรประชาชน",
+                (SELECT COUNT(*) ${feeJoin})                 AS "จำนวนรายการที่ต้องลบ",
+                (SELECT COALESCE(SUM(of2.sum_price), 0) ${feeJoin})
+                                                             AS "ยอดเงินที่ต้องลบ",
+                ${feeCodeAgg}                                AS "billcode ที่พบ",
+                ${feeNameAgg}                                AS "รายการค่าบริการ",
+                ov.pttype                                    AS "รหัสสิทธิ",
+                ptt.name                                     AS "ชื่อสิทธิ",
+                ${billAgg}                                   AS "billcode ทั้งหมดในวิสิต",
+                ${incomeAgg}                                 AS "หมวดค่าใช้จ่ายในวิสิต"
+            FROM ovst ov
+            LEFT JOIN patient p   ON p.hn = ov.hn
+            LEFT JOIN pttype ptt  ON ptt.pttype = ov.pttype
+            WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- สิทธิข้าราชการ
+                AND ov.pttype IN (
+                    SELECT pt2.pttype FROM pttype pt2 WHERE ${hipdataFilter(hipdataCode)}
+                )
+                -- มีค่าบริการ 50 บาทติดอยู่
+                AND EXISTS (
+                    SELECT 1 FROM opitemrece oe
+                    JOIN nondrugitems ne ON ne.icode = oe.icode
+                    WHERE oe.vn = ov.vn AND ne.billcode IN (${q(T84_BILLCODE)})
+                )
+                -- เงื่อนไขเฉพาะของเมนูนี้
+                AND ${S.where(q)}
+            ORDER BY ov.vstdate, ov.vn
+        `;
+
+        const rows = fsNormRows(await fsRun(cfg, sql, [dateFrom, dateTo])).map(r => {
+            const o = {};
+            Object.keys(r).forEach(k => { o[k] = r[k]; });
+            o['_bad'] = ['จำนวนรายการที่ต้องลบ', 'ยอดเงินที่ต้องลบ'];
+            return o;
+        });
+
+        const totalAmount = rows.reduce((a, r) => a + Number(r['ยอดเงินที่ต้องลบ'] || 0), 0);
+
+        console.log(`[get-csop-${menu}] ${dateFrom} - ${dateTo} พบ ${rows.length} วิสิต`);
+        res.json({ success: true, data: rows, count: rows.length, totalAmount, billcodes: T84_BILLCODE });
+    } catch (error) {
+        console.error(`get-csop-${menu} error:`, error);
+        res.json({ success: false, error: error.message });
+    }
+}
+
+// ---------------- ลบค่าบริการ 50 บาท ----------------
+// ตรวจใหม่ฝั่ง server ทุกครั้งว่าวิสิตยังเข้าเงื่อนไขของเมนูนั้นอยู่ ถึงจะลบให้
+async function csopFeeDelete(req, res, menu) {
+    const unlock = await fsLockWrites();   // ต่อคิว กันชนกับคำขอเขียนอื่น
+    try {
+        const S = CSOP_FEE_MENUS[menu];
+        const { host, port, database, user, password, type, vns } = req.body;
+        if (!vns || !vns.length) return res.json({ success: false, error: 'ไม่มีรายการที่เลือก' });
+
+        const isPg = type === 'postgresql';
+        const P = (n) => isPg ? ('$' + n) : '?';
+        const q = (list) => list.map(c => `'${c}'`).join(',');
+        const guard = S.recheck(P, q);
+
+        const conn = isPg
+            ? new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 60000 })
+            : await mysql.createConnection({ host, port, user, password, database, connectTimeout: 60000 });
+        if (isPg) await conn.connect();
+
+        const run = async (sql, params) => {
+            if (isPg) return (await conn.query(sql, params || [])).rows;
+            const [r] = await conn.execute(sql, params || []);
+            return r;
+        };
+
+        let done = 0, removedRows = 0, removedAmount = 0, skipped = 0, failed = 0;
+        const errors = [], results = [];
+
+        try {
+            for (const vn of vns) {
+                const detail = { vn: vn, removed: 0, amount: 0, skip: null, error: null };
+                try {
+                    const hit = await run(guard.sql, [vn]);
+                    if ((hit.length > 0) !== guard.wantRows) {
+                        detail.skip = guard.skipMsg;
+                        skipped++; results.push(detail); continue;
+                    }
+
+                    // ยอดเงินที่กำลังจะลบ เก็บไว้รายงานก่อนลบจริง
+                    const sum = await run(
+                        `SELECT COALESCE(SUM(of2.sum_price), 0) AS amt, COUNT(*) AS cnt
+                         FROM opitemrece of2 JOIN nondrugitems nf ON nf.icode = of2.icode
+                         WHERE of2.vn = ${P(1)} AND nf.billcode IN (${q(T84_BILLCODE)})`, [vn]);
+                    const cnt = Number((sum[0] && (sum[0].cnt !== undefined ? sum[0].cnt : sum[0].CNT)) || 0);
+                    const amt = Number((sum[0] && (sum[0].amt !== undefined ? sum[0].amt : sum[0].AMT)) || 0);
+
+                    if (!cnt) {
+                        detail.skip = 'ไม่มีรายการค่าบริการ ' + T84_BILLCODE.join('/') + ' ในวิสิตนี้แล้ว';
+                        skipped++; results.push(detail); continue;
+                    }
+
+                    const del = `DELETE FROM opitemrece
+                                 WHERE vn = ${P(1)} AND icode IN (
+                                     SELECT nf.icode FROM nondrugitems nf
+                                     WHERE nf.billcode IN (${q(T84_BILLCODE)}))`;
+                    let n;
+                    if (isPg) {
+                        n = (await conn.query(del, [vn])).rowCount || 0;
+                    } else {
+                        const [r] = await conn.execute(del, [vn]);
+                        n = r.affectedRows || 0;
+                    }
+
+                    detail.removed = n;
+                    detail.amount = amt;
+                    removedRows += n;
+                    removedAmount += amt;
+                    done++;
+                } catch (e) {
+                    detail.error = e.message; failed++; errors.push(`${vn}: ${e.message}`);
+                }
+                results.push(detail);
+            }
+        } finally {
+            await conn.end();
+        }
+
+        res.json({ success: true, done, removedRows, removedAmount, skipped, failed, errors, results });
+    } catch (error) {
+        console.error(`delete-csop-${menu}-items error:`, error);
+        res.json({ success: false, error: error.message });
+    } finally {
+        unlock();
+    }
+}
+
+app.post('/api/get-csop-t84',         (req, res) => csopFeeList(req, res, 't84'));
+app.post('/api/get-csop-t72',         (req, res) => csopFeeList(req, res, 't72'));
+app.post('/api/delete-csop-t84-items', (req, res) => csopFeeDelete(req, res, 't84'));
+app.post('/api/delete-csop-t72-items', (req, res) => csopFeeDelete(req, res, 't72'));
+
+
 app.post('/api/get-csop-dispenseditem', async (req, res) => {
     try {
         const { host, port, database, user, password, dateFrom, dateTo, selectedPttypes, type, hipdata_code } = req.body;
@@ -1704,30 +2507,33 @@ app.post('/api/get-csop-dispenseditem', async (req, res) => {
         }
 
         const buildQuery = (pg) => `
+            WITH ov AS ${pg ? 'MATERIALIZED ' : ''}(
+              SELECT ovsrc.vn FROM ovst ovsrc
+              WHERE ovsrc.vstdate BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'}
+              ${pttypeCondition.replace(/\bov\./g, 'ovsrc.')}
+              AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ovsrc.vn AND opx2.vstdate BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'} AND opx2.paidst = '02')
+            )
             SELECT op.vstdate AS vstdate,
               ov.vn AS dispid,
               (CASE
-                WHEN op.icode LIKE '1%' THEN di.sks_product_category_id
-                WHEN op.icode LIKE '3%' THEN no.sks_product_category_id
+                WHEN op.income IN ('03','04','17') THEN di.sks_product_category_id
+                WHEN NOT op.income IN ('03','04','17') THEN no.sks_product_category_id
                 ELSE NULL END) AS prdcat,
-              (CASE
-                WHEN di.sks_product_category_id IS NOT NULL THEN 'Y'
-                WHEN no.sks_product_category_id IS NOT NULL THEN 'Y'
-                ELSE 'N' END) AS check_prdcat,
+              (CASE WHEN op.income IN ('03','04','17') THEN (CASE WHEN di.sks_product_category_id IS NOT NULL THEN 'Y' ELSE 'N' END)
+                ELSE (CASE WHEN no.sks_product_category_id IS NOT NULL THEN 'Y' ELSE 'N' END) END) AS check_prdcat,
               op.icode AS hospdrgid,
+              op.income,
               (CASE
-                WHEN op.icode LIKE '1%' THEN di.sks_drug_code
-                WHEN op.icode LIKE '3%' THEN no.billcode
+                WHEN op.income IN ('03','04','17') THEN di.sks_drug_code
+                WHEN NOT op.income IN ('03','04','17') THEN no.billcode
                 ELSE NULL END) AS drgid,
-              (CASE
-                WHEN di.sks_drug_code IS NOT NULL THEN 'Y'
-                WHEN no.billcode IS NOT NULL THEN 'Y'
-                ELSE 'N' END) AS check_drgid,
+              (CASE WHEN op.income IN ('03','04','17') THEN (CASE WHEN di.sks_drug_code IS NOT NULL THEN 'Y' ELSE 'N' END)
+                ELSE (CASE WHEN no.billcode IS NOT NULL THEN 'Y' ELSE 'N' END) END) AS check_drgid,
               di.sks_dfs_code AS dfscode,
               di.sks_dfs_text AS dfstext,
               di.packqty AS packsize,
               op.drugusage AS sigcode,
-              (CASE WHEN op.icode LIKE '1%' AND (op.drugusage IS NULL OR op.drugusage = '') THEN 'N' ELSE 'Y' END) AS check_sigcode,
+              (CASE WHEN op.income IN ('03','04','17') AND (op.drugusage IS NULL OR op.drugusage = '') THEN 'N' ELSE 'Y' END) AS check_sigcode,
               ds.shortlist AS sigtext,
               (CASE WHEN ds.shortlist LIKE '1%' AND (op.drugusage IS NULL OR op.drugusage = '') THEN 'N' ELSE 'Y' END) AS check_sigtext,
               op.qty AS quantity,
@@ -1737,13 +2543,11 @@ app.post('/api/get-csop-dispenseditem', async (req, res) => {
               op.sum_price AS chargeamt,
               (CASE WHEN op.sum_price IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_chargeamt,
               (CASE
-                WHEN op.icode LIKE '1%' THEN di.sks_reimb_price
-                WHEN op.icode LIKE '3%' THEN no.sks_coverage_price
+                WHEN op.income IN ('03','04','17') THEN di.sks_reimb_price
+                WHEN NOT op.income IN ('03','04','17') THEN no.sks_coverage_price
                 ELSE NULL END) AS reimbprice,
-              (CASE
-                WHEN op.icode LIKE '1%' AND di.sks_reimb_price IS NOT NULL THEN 'Y'
-                WHEN op.icode LIKE '3%' AND no.sks_coverage_price IS NOT NULL THEN 'Y'
-                ELSE 'N' END) AS check_reimbprice,
+              (CASE WHEN op.income IN ('03','04','17') THEN (CASE WHEN di.sks_reimb_price IS NOT NULL THEN 'Y' ELSE 'N' END)
+                ELSE (CASE WHEN no.sks_coverage_price IS NOT NULL THEN 'Y' ELSE 'N' END) END) AS check_reimbprice,
               SUM(op.qty * di.sks_reimb_price) AS reimbamt,
               '0' AS prdsecode,
               'OD' AS claimcont,
@@ -1751,16 +2555,14 @@ app.post('/api/get-csop-dispenseditem', async (req, res) => {
               NULL AS multidisp,
               NULL AS supplyfor
             FROM opitemrece op
-              INNER JOIN ovst ov ON ov.vn = op.vn
+              INNER JOIN ov ON ov.vn = op.vn
               LEFT JOIN opi_dispense od ON od.hos_guid = op.hos_guid
               LEFT JOIN nondrugitems no ON no.icode = op.icode
               LEFT JOIN drugitems di ON di.icode = op.icode
               LEFT JOIN drugusage ds ON ds.drugusage = op.drugusage
             WHERE op.vstdate BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'}
-            ${pttypeCondition}
-            AND ov.vn IN (SELECT vn FROM opitemrece WHERE ${pg ? 'vstdate::date' : 'DATE(vstdate)'} BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'} AND paidst = '02')
             GROUP BY ov.vn, op.icode, op.qty, op.drugusage, op.vstdate,
-              op.sum_price, no.sks_product_category_id, di.icode, di.sks_drug_code,
+              op.income, op.sum_price, no.sks_product_category_id, di.icode, di.sks_drug_code,
               od.dose, od.unit_name, od.frequency_code, od.usage_unit_code,
               di.units, ds.shortlist, ds.drugusage, op.unitprice, di.sks_reimb_price, no.billcode, no.sks_coverage_price
             ORDER BY ov.vn
@@ -1800,30 +2602,33 @@ app.post('/api/get-ssop-dispenseditem', async (req, res) => {
         }
 
         const buildQuery = (pg) => `
+            WITH ov AS ${pg ? 'MATERIALIZED ' : ''}(
+              SELECT ovsrc.vn FROM ovst ovsrc
+              WHERE ovsrc.vstdate BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'}
+              ${pttypeCondition.replace(/\bov\./g, 'ovsrc.')}
+              AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ovsrc.vn AND opx2.vstdate BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'} AND opx2.paidst = '02')
+            )
             SELECT op.vstdate AS vstdate,
               ov.vn AS dispid,
               (CASE
-                WHEN op.icode LIKE '1%' THEN di.sks_product_category_id
-                WHEN op.icode LIKE '3%' THEN no.sks_product_category_id
+                WHEN op.income IN ('03','04','17') THEN di.sks_product_category_id
+                WHEN NOT op.income IN ('03','04','17') THEN no.sks_product_category_id
                 ELSE NULL END) AS prdcat,
-              (CASE
-                WHEN di.sks_product_category_id IS NOT NULL THEN 'Y'
-                WHEN no.sks_product_category_id IS NOT NULL THEN 'Y'
-                ELSE 'N' END) AS check_prdcat,
+              (CASE WHEN op.income IN ('03','04','17') THEN (CASE WHEN di.sks_product_category_id IS NOT NULL THEN 'Y' ELSE 'N' END)
+                ELSE (CASE WHEN no.sks_product_category_id IS NOT NULL THEN 'Y' ELSE 'N' END) END) AS check_prdcat,
               op.icode AS hospdrgid,
+              op.income,
               (CASE
-                WHEN op.icode LIKE '1%' THEN di.sks_drug_code
-                WHEN op.icode LIKE '3%' THEN no.billcode
+                WHEN op.income IN ('03','04','17') THEN di.sks_drug_code
+                WHEN NOT op.income IN ('03','04','17') THEN no.billcode
                 ELSE NULL END) AS drgid,
-              (CASE
-                WHEN di.sks_drug_code IS NOT NULL THEN 'Y'
-                WHEN no.billcode IS NOT NULL THEN 'Y'
-                ELSE 'N' END) AS check_drgid,
+              (CASE WHEN op.income IN ('03','04','17') THEN (CASE WHEN di.sks_drug_code IS NOT NULL THEN 'Y' ELSE 'N' END)
+                ELSE (CASE WHEN no.billcode IS NOT NULL THEN 'Y' ELSE 'N' END) END) AS check_drgid,
               di.sks_dfs_code AS dfscode,
               di.sks_dfs_text AS dfstext,
               di.packqty AS packsize,
               op.drugusage AS sigcode,
-              (CASE WHEN op.icode LIKE '1%' AND (op.drugusage IS NULL OR op.drugusage = '') THEN 'N' ELSE 'Y' END) AS check_sigcode,
+              (CASE WHEN op.income IN ('03','04','17') AND (op.drugusage IS NULL OR op.drugusage = '') THEN 'N' ELSE 'Y' END) AS check_sigcode,
               ds.shortlist AS sigtext,
               (CASE WHEN ds.shortlist LIKE '1%' AND (op.drugusage IS NULL OR op.drugusage = '') THEN 'N' ELSE 'Y' END) AS check_sigtext,
               op.qty AS quantity,
@@ -1833,13 +2638,11 @@ app.post('/api/get-ssop-dispenseditem', async (req, res) => {
               op.sum_price AS chargeamt,
               (CASE WHEN op.sum_price IS NOT NULL THEN 'Y' ELSE 'N' END) AS check_chargeamt,
               (CASE
-                WHEN op.icode LIKE '1%' THEN di.sks_reimb_price
-                WHEN op.icode LIKE '3%' THEN no.sks_coverage_price
+                WHEN op.income IN ('03','04','17') THEN di.sks_reimb_price
+                WHEN NOT op.income IN ('03','04','17') THEN no.sks_coverage_price
                 ELSE NULL END) AS reimbprice,
-              (CASE
-                WHEN op.icode LIKE '1%' AND di.sks_reimb_price IS NOT NULL THEN 'Y'
-                WHEN op.icode LIKE '3%' AND no.sks_coverage_price IS NOT NULL THEN 'Y'
-                ELSE 'N' END) AS check_reimbprice,
+              (CASE WHEN op.income IN ('03','04','17') THEN (CASE WHEN di.sks_reimb_price IS NOT NULL THEN 'Y' ELSE 'N' END)
+                ELSE (CASE WHEN no.sks_coverage_price IS NOT NULL THEN 'Y' ELSE 'N' END) END) AS check_reimbprice,
               SUM(op.qty * di.sks_reimb_price) AS reimbamt,
               '0' AS prdsecode,
               'OD' AS claimcont,
@@ -1847,16 +2650,14 @@ app.post('/api/get-ssop-dispenseditem', async (req, res) => {
               NULL AS multidisp,
               NULL AS supplyfor
             FROM opitemrece op
-              INNER JOIN ovst ov ON ov.vn = op.vn
+              INNER JOIN ov ON ov.vn = op.vn
               LEFT JOIN opi_dispense od ON od.hos_guid = op.hos_guid
               LEFT JOIN nondrugitems no ON no.icode = op.icode
               LEFT JOIN drugitems di ON di.icode = op.icode
               LEFT JOIN drugusage ds ON ds.drugusage = op.drugusage
             WHERE op.vstdate BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'}
-            ${pttypeCondition}
-            AND ov.vn IN (SELECT vn FROM opitemrece WHERE ${pg ? 'vstdate::date' : 'DATE(vstdate)'} BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'} AND paidst = '02')
             GROUP BY ov.vn, op.icode, op.qty, op.drugusage, op.vstdate,
-              op.sum_price, no.sks_product_category_id, di.icode, di.sks_drug_code,
+              op.income, op.sum_price, no.sks_product_category_id, di.icode, di.sks_drug_code,
               od.dose, od.unit_name, od.frequency_code, od.usage_unit_code,
               di.units, ds.shortlist, ds.drugusage, op.unitprice, di.sks_reimb_price, no.billcode, no.sks_coverage_price
             ORDER BY ov.vn
@@ -1920,13 +2721,13 @@ app.post('/api/get-dispensing', async (req, res) => {
                   NULL AS daycover
                 FROM ovst ov
                   LEFT JOIN patient pa ON pa.hn = ov.hn
-                  LEFT JOIN rcpt_debt rc ON rc.vn = ov.vn
+                  LEFT JOIN rcpt_debt rc ON rc.vn = ov.vn AND rc.total_amount > 0
                   LEFT JOIN opitemrece oi ON oi.vn = ov.vn
                   LEFT JOIN ovstdiag di ON di.vn = ov.vn AND di.diagtype = '1'
                   LEFT JOIN doctor d ON d.code = di.doctor
                 WHERE ov.vstdate BETWEEN ${ph1} AND ${ph2}
                 ${pttypeCondition}
-                AND ov.vn IN (SELECT vn FROM opitemrece WHERE ${pg ? 'vstdate::date' : 'DATE(vstdate)'} BETWEEN ${ph1} AND ${ph2} AND paidst = '02')
+                AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ov.vn AND opx2.vstdate BETWEEN ${ph1} AND ${ph2} AND opx2.paidst = '02')
                 GROUP BY ov.vn, ov.vstdate,
                   pa.pname, pa.fname, pa.lname, pa.hn, pa.cid,
                   rc.paid
@@ -1993,13 +2794,13 @@ app.post('/api/get-ssop-dispensing', async (req, res) => {
                   NULL AS daycover
                 FROM ovst ov
                   LEFT JOIN patient pa ON pa.hn = ov.hn
-                  LEFT JOIN rcpt_debt rc ON rc.vn = ov.vn
+                  LEFT JOIN rcpt_debt rc ON rc.vn = ov.vn AND rc.total_amount > 0
                   LEFT JOIN opitemrece oi ON oi.vn = ov.vn
                   LEFT JOIN ovstdiag di ON di.vn = ov.vn AND di.diagtype = '1'
                   LEFT JOIN doctor d ON d.code = di.doctor
                 WHERE ov.vstdate BETWEEN ${ph1} AND ${ph2}
                 ${pttypeCondition}
-                AND ov.vn IN (SELECT vn FROM opitemrece WHERE ${pg ? 'vstdate::date' : 'DATE(vstdate)'} BETWEEN ${ph1} AND ${ph2} AND paidst = '02')
+                AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ov.vn AND opx2.vstdate BETWEEN ${ph1} AND ${ph2} AND opx2.paidst = '02')
                 GROUP BY ov.vn, ov.vstdate,
                   pa.pname, pa.fname, pa.lname, pa.hn, pa.cid,
                   rc.paid
@@ -2096,7 +2897,7 @@ app.post('/api/get-opdx', async (req, res) => {
             LEFT JOIN icd101 i ON di.icd10 = i.code
             WHERE ov.vstdate BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'}
             ${pttypeCondition}
-            AND ov.vn IN (SELECT vn FROM opitemrece WHERE ${pg ? 'vstdate::date' : 'DATE(vstdate)'} BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'} AND paidst = '02')
+            AND EXISTS (SELECT 1 FROM opitemrece opx2 WHERE opx2.vn = ov.vn AND opx2.vstdate BETWEEN ${pg ? '$1' : '?'} AND ${pg ? '$2' : '?'} AND opx2.paidst = '02')
             ORDER BY ov.vn, sl
         `;
 
@@ -2119,6 +2920,146 @@ app.post('/api/get-opdx', async (req, res) => {
 });
 
 // ==================== FDH Endpoints ====================
+
+// จับคู่ VN กับ AN ของวิสิตเดียวกัน
+// หน้าตรวจรายคนต้องใช้ เพราะแฟ้มฝั่งผู้ป่วยนอก (OPD/ODX/CHT/DRU...) คีย์ด้วย VN
+// ส่วนแฟ้มฝั่งผู้ป่วยใน (IPD/IDX/IOP/IRF) คีย์ด้วย AN และไม่มีแฟ้มไหนถือทั้งสองค่าไว้ด้วยกันเลย
+// ครอบคลุมทั้งวิสิตที่เกิดในช่วงวันที่ และการนอนที่จำหน่ายในช่วงวันที่ (วันรับไว้อาจอยู่นอกช่วง)
+app.post('/api/get-vn-an-link', async (req, res) => {
+    try {
+        const { host, port, database, user, password, type, dateFrom, dateTo, ids } = req.body;
+        const isPg = type === 'postgresql';
+        const ph = (n) => isPg ? `$${n}` : '?';
+
+        // ถ้าหน้าเว็บส่งรายการรหัสที่เจอจริงมาให้ ก็จับคู่เฉพาะรหัสเหล่านั้น แม่นกว่าการอิงช่วงวันที่
+        // (การนอนหนึ่งครั้งมักเริ่มก่อนช่วงวันที่ที่ค้นหา VN ของมันจึงหลุดกรอบไปได้)
+        let idList = null;
+        if (Array.isArray(ids) && ids.length) {
+            const safe = [...new Set(ids.map(x => String(x == null ? '' : x).trim()))]
+                .filter(x => /^[A-Za-z0-9._-]{1,32}$/.test(x))   // กันค่าแปลกปลอมก่อนต่อเป็น SQL
+                .slice(0, 20000);
+            if (!safe.length) return res.json({ success: true, data: [], count: 0 });
+            idList = safe.map(v => `'${v}'`).join(',');
+        }
+        // ipt เป็นตารางหลักของผู้ป่วยใน มีทั้ง an และ vn ครบทุกแถว จึงใช้เป็นแหล่งจับคู่หลัก
+        // เอาทั้งการนอนที่จำหน่ายในช่วง และที่รับไว้ในช่วง (ยังไม่จำหน่ายก็ต้องเจอ)
+        // แล้ว union กับ ovst.an เผื่อวิสิตที่มี AN แต่ยังไม่มีแถวใน ipt
+        const sql = idList ? `
+            SELECT i.an, i.vn, i.hn
+            FROM ipt i
+            WHERE i.vn IS NOT NULL AND i.vn <> ''
+              AND (i.an IN (${idList}) OR i.vn IN (${idList}))
+            UNION
+            SELECT o.an, o.vn, o.hn
+            FROM ovst o
+            WHERE o.an IS NOT NULL AND o.an <> ''
+              AND (o.an IN (${idList}) OR o.vn IN (${idList}))
+        ` : `
+            SELECT i.an, i.vn, i.hn
+            FROM ipt i
+            WHERE i.vn IS NOT NULL AND i.vn <> ''
+              AND (i.dchdate BETWEEN ${ph(1)} AND ${ph(2)} OR i.regdate BETWEEN ${ph(3)} AND ${ph(4)})
+            UNION
+            SELECT o.an, o.vn, o.hn
+            FROM ovst o
+            WHERE o.an IS NOT NULL AND o.an <> '' AND o.vstdate BETWEEN ${ph(5)} AND ${ph(6)}
+        `;
+        const params = idList ? [] : [dateFrom, dateTo, dateFrom, dateTo, dateFrom, dateTo];
+
+        let rows;
+        if (isPg) {
+            const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 20000 });
+            await client.connect();
+            const result = await client.query(sql, params);
+            await client.end();
+            rows = result.rows;
+        } else {
+            const connection = await mysql.createConnection({ host, port, user, password, database, connectTimeout: 20000 });
+            const [r] = await connection.execute(sql, params);
+            await connection.end();
+            rows = r;
+        }
+        const data = rows.map(r => ({
+            vn: String(r.vn ?? r.VN ?? '').trim(),
+            an: String(r.an ?? r.AN ?? '').trim(),
+            hn: String(r.hn ?? r.HN ?? '').trim()
+        })).filter(r => r.vn && r.an && r.vn !== r.an);
+        res.json({ success: true, data, count: data.length });
+    } catch (error) {
+        console.error('vn-an-link error:', error);
+        res.json({ success: false, error: error.message });
+    }
+});
+
+// แก้ค่าทีละช่องจากหน้าตรวจรายคน — จำกัดตาราง/คอลัมน์/คีย์ที่แก้ได้ไว้ใน whitelist
+// ใช้กับข้อมูลระดับวิสิต (ovst, opdscreen, visit_pttype, ipt, patient) ที่ /api/fdh-update-field ไม่ครอบคลุม
+const ROW_EDIT_WHITELIST = {
+    patient:      { keys: ['hn'],       fields: ['cid', 'birthday', 'sex', 'marrystatus', 'occupation', 'nationality', 'pname', 'fname', 'lname', 'chwpart', 'amppart'] },
+    ovst:         { keys: ['vn'],       fields: ['ovstist', 'spclty'] },
+    opdscreen:    { keys: ['vn'],       fields: ['temperature', 'bps', 'bpd', 'pulse', 'rr', 'cc'] },
+    visit_pttype: { keys: ['vn'],       fields: ['hospmain', 'hospsub', 'auth_code', 'request_funds'] },
+    er_regist:    { keys: ['vn'],       fields: ['er_leave_status_id'] },
+    ipt:          { keys: ['an'],       fields: ['regdate', 'regtime', 'dchdate', 'dchtime', 'bw'] },
+    opitemrece:   { keys: ['hos_guid'], fields: ['qty', 'unitprice', 'cost', 'paidst'] },
+    sys_lab_link: { keys: ['lab_items_code'], fields: ['sys_lab_code_id'] },
+    lab_order:    { keys: ['lab_order_number', 'lab_items_code'], fields: ['lab_order_result'] },
+    ovst_presc_ned: { keys: ['vn', 'icode'], fields: ['presc_reason', 'nhso_authorize_code'] },
+    // ตารางหลัก — แก้ครั้งเดียวมีผลทุกวิสิตที่ใช้รหัสนั้น
+    nondrugitems: { keys: ['icode'],  fields: ['income_phdb_code', 'nhso_adp_code', 'billcode', 'sks_coverage_price', 'enable_sks_opd', 'name', 'unit'] },
+    drugitems:    { keys: ['icode'],  fields: ['did', 'tmt_tp_code', 'units', 'sks_drug_code', 'sks_price'] },
+    pttype:       { keys: ['pttype'], fields: ['hipdata_code', 'nhso_code', 'pcode'] },
+    spclty:       { keys: ['spclty'], fields: ['provis_code', 'nhso_code'] },
+    doctor:       { keys: ['code'],   fields: ['licenseno'] },
+    // ข้อมูลวินิจฉัย/หัตถการ/ส่งต่อ ระดับวิสิต
+    ovstdiag:     { keys: ['vn', 'icd10'], fields: ['icd10', 'diagtype'] },
+    iptdiag:      { keys: ['an', 'icd10'], fields: ['icd10', 'diagtype'] },
+    doctor_operation: { keys: ['vn', 'icd9'], fields: ['icd9'] },
+    referout:     { keys: ['vn'],     fields: ['referout_type_id', 'refer_type', 'refer_hospcode'] },
+    ovst_seq:     { keys: ['vn'],     fields: ['nhso_fee_schedule_list_text'] },
+    iptoprt:      { keys: ['an', 'icd9'], fields: ['optime', 'endtime', 'icd9'] }
+};
+
+app.post('/api/update-row-field', async (req, res) => {
+    try {
+        const { host, port, database, user, password, type, table, keys, field, value } = req.body;
+        const rule = ROW_EDIT_WHITELIST[table];
+        if (!rule) return res.json({ success: false, error: `ไม่อนุญาตตาราง: ${table}` });
+        if (rule.fields.indexOf(field) === -1) return res.json({ success: false, error: `ไม่อนุญาตฟิลด์: ${field}` });
+
+        const keyCols = Object.keys(keys || {});
+        if (!keyCols.length || keyCols.some(k => rule.keys.indexOf(k) === -1)) {
+            return res.json({ success: false, error: `คีย์ไม่ถูกต้อง ต้องเป็น: ${rule.keys.join(', ')}` });
+        }
+        if (keyCols.some(k => keys[k] === undefined || keys[k] === null || String(keys[k]).trim() === '')) {
+            return res.json({ success: false, error: 'ค่าคีย์ว่าง บันทึกไม่ได้' });
+        }
+
+        const isPg = type === 'postgresql';
+        const val = (value === undefined || value === null || String(value).trim() === '') ? null : String(value).trim();
+        const params = [val].concat(keyCols.map(k => String(keys[k]).trim()));
+        const where = keyCols.map((k, i) => `${k} = ${isPg ? '$' + (i + 2) : '?'}`).join(' AND ');
+        const sql = `UPDATE ${table} SET ${field} = ${isPg ? '$1' : '?'} WHERE ${where}`;
+
+        let updated;
+        if (isPg) {
+            const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 15000 });
+            await client.connect();
+            const r = await client.query(sql, params);
+            await client.end();
+            updated = r.rowCount;
+        } else {
+            const connection = await mysql.createConnection({ host, port, user, password, database, connectTimeout: 15000 });
+            const [r] = await connection.execute(sql, params);
+            await connection.end();
+            updated = r.affectedRows;
+        }
+        if (!updated) return res.json({ success: false, error: 'ไม่พบแถวที่ตรงกับคีย์ (อาจถูกลบไปแล้ว)' });
+        res.json({ success: true, updated });
+    } catch (error) {
+        console.error('update-row-field error:', error);
+        res.json({ success: false, error: error.message });
+    }
+});
 
 // FDH - Dropdown สิทธิการรักษา
 app.post('/api/get-fdh-pttype-list', async (req, res) => {
@@ -2444,6 +3385,7 @@ app.post('/api/get-fdh-opd', async (req, res) => {
             await client.connect();
             const query = `
                 SELECT ovst.hn,
+                  ovst.spclty AS spclty_code,
                   spclty.provis_code,
                   CASE WHEN (spclty.provis_code IS NULL OR spclty.provis_code = '') THEN 'N' ELSE 'Y' END AS check_clinic,
                   ovst.vstdate,
@@ -2488,6 +3430,7 @@ app.post('/api/get-fdh-opd', async (req, res) => {
             const mysql = require('mysql2/promise');
             const query = `
                 SELECT ovst.hn,
+                  ovst.spclty AS spclty_code,
                   spclty.provis_code,
                   CASE WHEN (spclty.provis_code IS NULL OR spclty.provis_code = '') THEN 'N' ELSE 'Y' END AS check_clinic,
                   ovst.vstdate,
@@ -2555,6 +3498,8 @@ app.post('/api/get-fdh-orf', async (req, res) => {
               v.vstdate AS dateopd,
               ro.refer_hospcode,
               ro.refer_type,
+              v.vn,
+              v.spclty AS spclty_code,
               ro.referout_type_id,
               CASE WHEN ro.referout_type_id IS NOT NULL THEN 'Y' ELSE 'N' END AS check_referout_type,
               sp.name AS clinic,
@@ -2563,7 +3508,6 @@ app.post('/api/get-fdh-orf', async (req, res) => {
               ro.vn AS referout,
               CASE WHEN rn.vn IS NOT NULL OR ro.vn IS NOT NULL THEN 'Y' ELSE 'N' END AS check_vn
             FROM ovst v
-              LEFT OUTER JOIN ovstdiag o1 ON o1.hn = v.hn
               LEFT OUTER JOIN spclty sp ON sp.spclty = v.spclty
               LEFT OUTER JOIN referout ro ON ro.vn = v.vn
               LEFT OUTER JOIN referin rn ON rn.vn = v.vn
@@ -2577,7 +3521,7 @@ app.post('/api/get-fdh-orf', async (req, res) => {
             const { Client } = require('pg');
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -2612,6 +3556,7 @@ app.post('/api/get-fdh-odx', async (req, res) => {
             SELECT
               v.hn,
               v.vstdate,
+              o1.doctor AS doctor_code,
               o1.icd10 AS diag,
               CASE WHEN o1.icd10 IS NOT NULL THEN 'Y' ELSE 'N' END AS check_diag,
               v.spclty,
@@ -2623,7 +3568,7 @@ app.post('/api/get-fdh-odx', async (req, res) => {
               p.cid,
               v.vn
             FROM ovst v
-              LEFT OUTER JOIN ovstdiag o1 ON o1.hn = v.hn
+              LEFT OUTER JOIN ovstdiag o1 ON o1.vn = v.vn
               LEFT OUTER JOIN spclty sp ON sp.spclty = v.spclty
               LEFT OUTER JOIN diagtype dx ON dx.diagtype = o1.diagtype
               LEFT OUTER JOIN doctor d ON d.code = o1.doctor
@@ -2637,7 +3582,7 @@ app.post('/api/get-fdh-odx', async (req, res) => {
             const { Client } = require('pg');
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -2674,6 +3619,9 @@ app.post('/api/get-fdh-oop', async (req, res) => {
               o.vstdate AS dateopd,
               sp.provis_code AS clinic,
               CASE WHEN sp.provis_code IS NOT NULL THEN 'Y' ELSE 'N' END AS check_clinic,
+              r.vn,
+              o.spclty AS spclty_code,
+              r.doctor AS doctor_code,
               r.icd9 AS oper,
               CASE WHEN r.icd9 <> '' THEN 'Y' ELSE 'N' END AS check_oper,
               d.licenseno AS dropid,
@@ -2694,7 +3642,7 @@ app.post('/api/get-fdh-oop', async (req, res) => {
             const { Client } = require('pg');
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -2744,7 +3692,7 @@ app.post('/api/get-fdh-irf', async (req, res) => {
             const { Client } = require('pg');
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -2778,6 +3726,7 @@ app.post('/api/get-fdh-ipd', async (req, res) => {
         const queryStr = `
             SELECT ipt.hn,
               ipt.an,
+              ipt.vn,
               ipt.regdate,
               CASE WHEN ipt.regdate IS NULL THEN 'N' ELSE 'Y' END AS check_dateadm,
               ipt.regtime,
@@ -2816,7 +3765,7 @@ app.post('/api/get-fdh-ipd', async (req, res) => {
             const { Client } = require('pg');
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -2850,6 +3799,7 @@ app.post('/api/get-fdh-iop', async (req, res) => {
         const queryStr = `
             SELECT (CASE WHEN i.ipt_admit_type_id = '5' THEN CONCAT('ODS', op.an) ELSE op.an END) AS an,
               ot.name AS oper_type,
+              op.doctor AS doctor_code,
               op.icd9 AS oper,
               CASE WHEN op.icd9 <> '' THEN 'Y' ELSE 'N' END AS check_icd9,
               op.opdate AS datein,
@@ -2875,7 +3825,7 @@ app.post('/api/get-fdh-iop', async (req, res) => {
             const { Client } = require('pg');
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -2960,7 +3910,7 @@ app.post('/api/get-fdh-cht', async (req, res) => {
             const { Client } = require('pg');
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3053,7 +4003,7 @@ app.post('/api/get-fdh-cha', async (req, res) => {
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
             // PostgreSQL reuses $1/$2 across UNION ALL — only 2 params needed
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3088,6 +4038,7 @@ app.post('/api/get-fdh-idx', async (req, res) => {
         const queryStr = `
             SELECT
               CASE WHEN i2.ipt_admit_type_id = '5' THEN CONCAT('ODS', i2.an) ELSE i2.an END AS an,
+              i1.doctor AS doctor_code,
               i1.icd10 AS diag,
               CASE WHEN i1.icd10 IS NOT NULL THEN 'Y' ELSE 'N' END AS check_diag,
               i1.diagtype AS dxtype,
@@ -3107,7 +4058,7 @@ app.post('/api/get-fdh-idx', async (req, res) => {
             const { Client } = require('pg');
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3119,6 +4070,97 @@ app.post('/api/get-fdh-idx', async (req, res) => {
         }
     } catch (error) {
         console.error('FDH IDX query error:', error);
+        res.json({ success: false, error: error.message });
+    }
+});
+
+// ==================== FDH AER ====================
+// แฟ้มผู้ป่วยอุบัติเหตุ/ฉุกเฉิน — ตั้งต้นจากวิสิตที่มีการลงทะเบียน ER (er_regist)
+// คีย์ของแฟ้มคือ SEQ ซึ่งก็คือ VN ของวิสิตนั้น
+app.post('/api/get-fdh-aer', async (req, res) => {
+    try {
+        const { host, port, database, user, password, type, dateFrom, dateTo, selectedPttypes, hipdata_code } = req.body;
+
+        let pttypeCond;
+        if (selectedPttypes && selectedPttypes.length > 0) {
+            const list = selectedPttypes.map(p => "'" + p + "'").join(',');
+            pttypeCond = `AND v.pttype IN (${list})`;
+        } else {
+            pttypeCond = `AND v.pttype IN (SELECT p.pttype FROM pttype p WHERE p.isuse='Y' AND ${hipdataFilter(hipdata_code || 'FDH')})`;
+        }
+
+        const ph1 = type === 'postgresql' ? '$1' : '?';
+        const ph2 = type === 'postgresql' ? '$2' : '?';
+        const queryStr = `
+            SELECT
+              v.hn,
+              v.vn,
+              v.vn AS seq,
+              v.an,
+              v.vstdate AS dateopd,
+              v.vsttime AS timeopd,
+              p.cid AS person_id,
+              CASE WHEN COALESCE(p.cid, '') <> '' THEN 'Y' ELSE 'N' END AS check_person_id,
+
+              -- ประเภทการเจ็บป่วย: 1 ฉุกเฉิน / 2 อุบัติเหตุ / 3 ตรวจทั่วไป / 4 อื่น ๆ
+              er.er_pt_type AS aetype,
+              ept.name AS aetype_name,
+              CASE WHEN er.er_pt_type IS NOT NULL THEN 'Y' ELSE 'N' END AS check_aetype,
+
+              -- ระดับความฉุกเฉิน: ถ้าไม่ได้ระบุ ส่งออกเป็น 3 ตามเกณฑ์ที่ รพ. ใช้
+              COALESCE(NULLIF(eet.export_code, ''), CAST(er.er_emergency_type AS VARCHAR), '3') AS emtype,
+              eet.name AS emtype_name,
+              CASE WHEN er.er_emergency_type IS NOT NULL THEN 'Y' ELSE 'N' END AS check_emtype,
+
+              -- UCAE ต้องออกเป็น N
+              COALESCE(NULLIF(ept.ucae, ''), 'N') AS ucae,
+              CASE WHEN COALESCE(NULLIF(ept.ucae, ''), 'N') = 'N' THEN 'Y' ELSE 'N' END AS check_ucae,
+
+              -- สภาพแรกรับ และสถานะจำหน่ายจากห้องฉุกเฉิน
+              v.ovstist AS aestatus,
+              oi.name AS aestatus_name,
+              CASE WHEN COALESCE(v.ovstist, '') <> '' THEN 'Y' ELSE 'N' END AS check_aestatus,
+              edt.name AS aedisch,
+              CASE WHEN er.er_dch_type IS NOT NULL THEN 'Y' ELSE 'N' END AS check_aedisch,
+
+              -- เวลาเข้า-ออกห้องฉุกเฉิน
+              er.enter_er_time,
+              COALESCE(er.finish_time, er.leave_datetime) AS leave_er_time,
+              CASE WHEN er.enter_er_time IS NOT NULL THEN 'Y' ELSE 'N' END AS check_enter_er_time,
+
+              -- การส่งต่อ
+              ro.refer_hospcode AS refer,
+              v.refer_type,
+              CASE WHEN ro.vn IS NULL OR COALESCE(ro.refer_hospcode, '') <> '' THEN 'Y' ELSE 'N' END AS check_refer
+            FROM er_regist er
+              INNER JOIN ovst v ON v.vn = er.vn
+              LEFT  JOIN patient p ON p.hn = v.hn
+              LEFT  JOIN er_pt_type ept ON ept.er_pt_type = er.er_pt_type
+              LEFT  JOIN er_emergency_type eet ON eet.er_emergency_type = er.er_emergency_type
+              LEFT  JOIN er_dch_type edt ON edt.er_dch_type = er.er_dch_type
+              LEFT  JOIN ovstist oi ON oi.ovstist = v.ovstist
+              LEFT  JOIN referout ro ON ro.vn = v.vn
+            WHERE v.vstdate BETWEEN ${ph1} AND ${ph2}
+            ${pttypeCond}
+            ORDER BY v.vstdate, v.vn
+        `;
+
+        if (type === 'postgresql') {
+            const { Client } = require('pg');
+            const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
+            await client.connect();
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
+            await client.end();
+            res.json({ success: true, data: result.rows, count: result.rows.length });
+        } else {
+            const mysql = require('mysql2/promise');
+            const connection = await mysql.createConnection({ host, port, user, password, database, connectTimeout: 10000 });
+            const [rows] = await connection.execute(queryStr, [dateFrom, dateTo]);
+            await connection.end();
+            res.json({ success: true, data: rows, count: rows.length });
+        }
+    } catch (error) {
+        console.error('FDH AER query error:', error);
         res.json({ success: false, error: error.message });
     }
 });
@@ -3149,6 +4191,8 @@ app.post('/api/get-fdh-adp', async (req, res) => {
               vst.vstdate AS date_serv,
               n.nhso_adp_type_id AS adp_type,
               nat.nhso_adp_type_name AS adp_type_name,
+              op.icode,
+              op.hos_guid,
               n.nhso_adp_code AS adp_code,
               CASE WHEN n.nhso_adp_code IS NOT NULL AND n.nhso_adp_code <> '' THEN 'Y' ELSE 'N' END AS check_adp_code,
               n.name AS adp_name,
@@ -3162,13 +4206,14 @@ app.post('/api/get-fdh-adp', async (req, res) => {
               op.doctor AS provider
             FROM ovst vst
               INNER JOIN opitemrece op ON op.vn = vst.vn AND op.qty > 0 AND op.sum_price > 0 AND op.paidst IN ('01','02','03')
-              INNER JOIN nondrugitems n ON n.icode = op.icode AND n.nhso_adp_type_id IS NOT NULL AND n.nhso_adp_type_id <> ''
+              INNER JOIN nondrugitems n ON n.icode = op.icode AND n.nhso_adp_type_id IS NOT NULL AND n.nhso_adp_type_id <> 0
               LEFT JOIN nhso_adp_type nat ON nat.nhso_adp_type_id = n.nhso_adp_type_id
               LEFT JOIN vn_stat v ON v.vn = vst.vn
               LEFT JOIN ipt ip ON ip.an = vst.an
             WHERE vst.vstdate BETWEEN ${ph1} AND ${ph2}
             ${pttypeCond}
             GROUP BY
+              op.hos_guid, op.icode,
               vst.hn, ip.an, vst.vn, vst.spclty, v.cid, vst.vstdate,
               n.nhso_adp_type_id, nat.nhso_adp_type_name, n.nhso_adp_code, n.name,
               op.qty, op.unitprice, op.paidst, op.doctor
@@ -3179,7 +4224,7 @@ app.post('/api/get-fdh-adp', async (req, res) => {
             const { Client } = require('pg');
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3308,6 +4353,8 @@ app.post('/api/get-fdh-dru', async (req, res) => {
               vst.spclty AS clinic,
               v.cid AS person_id,
               vst.vstdate AS date_serv,
+              op.icode,
+              op.hos_guid,
               di.did,
               CASE WHEN di.did IS NOT NULL THEN 'Y' ELSE 'N' END AS check_did,
               TRIM(CONCAT(di.name, ' ', di.strength, ' ', di.units)) AS didname,
@@ -3341,6 +4388,7 @@ app.post('/api/get-fdh-dru', async (req, res) => {
             WHERE vst.vstdate BETWEEN ${ph1} AND ${ph2}
             ${pttypeCond}
             GROUP BY
+              op.hos_guid, op.icode,
               vst.hn, ip.an, vst.vn, vst.spclty, v.cid, vst.vstdate,
               di.did, di.name, di.strength, di.units, op.qty, op.unitprice, op.cost,
               di.tmt_tp_code, di.packqty, ned.presc_reason, ned.nhso_authorize_code,
@@ -3351,7 +4399,7 @@ app.post('/api/get-fdh-dru', async (req, res) => {
             const { Client } = require('pg');
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3392,12 +4440,14 @@ app.post('/api/get-fdh-labfu', async (req, res) => {
               CASE WHEN ovst.vstdate IS NULL THEN 'N' ELSE 'Y' END AS check_dateopd,
               ovst.vn,
               CASE WHEN ovst.vn IS NULL THEN 'N' ELSE 'Y' END AS check_seq,
+              li.lab_items_code,
+              lo.lab_order_number,
               sll.sys_lab_code_id,
               CASE WHEN sll.sys_lab_code_id IS NULL THEN 'N' ELSE 'Y' END AS check_labtest,
               lo.lab_order_result,
               CASE WHEN lo.lab_order_result IS NULL THEN 'N' ELSE 'Y' END AS check_labresult
-            FROM patient p
-              LEFT JOIN ovst ON ovst.hn = p.hn
+            FROM ovst
+              LEFT JOIN patient p ON p.hn = ovst.hn
               LEFT JOIN lab_head l ON l.vn = ovst.vn
               LEFT JOIN lab_order lo ON lo.lab_order_number = l.lab_order_number
               LEFT JOIN lab_items li ON li.lab_items_code = lo.lab_items_code
@@ -3410,7 +4460,7 @@ app.post('/api/get-fdh-labfu', async (req, res) => {
             const { Client } = require('pg');
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3452,6 +4502,9 @@ app.post('/api/get-fdh-phdb', async (req, res) => {
               vst.hn,
               NULL AS an,
               vst.vn,
+              di.icode,
+              op.pttype,
+              op.hos_guid,
               di.income_phdb_code,
               CASE WHEN di.income_phdb_code IS NOT NULL THEN 'Y' ELSE 'N' END AS check_income_phdb_code,
               op.qty,
@@ -3479,6 +4532,9 @@ app.post('/api/get-fdh-phdb', async (req, res) => {
               ipt.hn,
               ipt.an,
               ipt.vn,
+              di.icode,
+              op.pttype,
+              op.hos_guid,
               di.income_phdb_code,
               CASE WHEN di.income_phdb_code IS NOT NULL THEN 'Y' ELSE 'N' END AS check_income_phdb_code,
               op.qty,
@@ -3502,7 +4558,7 @@ app.post('/api/get-fdh-phdb', async (req, res) => {
             const client = new Client({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
             // PostgreSQL: $1/$2 reused across UNION ALL — 2 params only
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3558,7 +4614,7 @@ app.post('/api/get-ipn-ipadt', async (req, res) => {
         if (type === 'postgresql') {
             const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3630,7 +4686,7 @@ app.post('/api/get-cipn-ipadt', async (req, res) => {
         if (type === 'postgresql') {
             const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 15000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3684,7 +4740,7 @@ app.post('/api/get-cipn-ipdx', async (req, res) => {
         if (type === 'postgresql') {
             const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 15000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3739,7 +4795,7 @@ app.post('/api/get-cipn-ipop', async (req, res) => {
         if (type === 'postgresql') {
             const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 15000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3799,7 +4855,7 @@ app.post('/api/get-cipn-invoices', async (req, res) => {
         if (type === 'postgresql') {
             const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 15000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3835,7 +4891,9 @@ app.post('/api/get-cipn-billitems', async (req, res) => {
               op.rxdate AS servdate,
               op.income AS billgr,
               op.icode AS lccode,
-              CONCAT(nd.name, ' (', nd.unit, ')') AS descript,
+              op.income,
+              (CASE WHEN op.income IN ('03','04','17') THEN CONCAT(d.name, ' ', d.strength, ' ', d.units)
+                    ELSE CONCAT(nd.name, ' (', nd.unit, ')') END) AS descript,
               op.qty,
               op.unitprice AS unitprice,
               (op.qty * op.unitprice) AS chargeamt,
@@ -3844,9 +4902,7 @@ app.post('/api/get-cipn-billitems', async (req, res) => {
               'Null' AS diagnosisseq,
               'CS' AS claimsys,
               ns.income AS billgrcs,
-              (CASE WHEN op.icode LIKE '1%' THEN d.sks_drug_code
-                    WHEN op.icode LIKE '3%' THEN nd.billcode
-                    ELSE '' END) AS cscode,
+              (CASE WHEN op.income IN ('03','04','17') THEN d.sks_drug_code ELSE nd.billcode END) AS cscode,
               'Null' AS codesys,
               'Null' AS stdcode,
               ns.claim_cat AS claimcat,
@@ -3867,7 +4923,7 @@ app.post('/api/get-cipn-billitems', async (req, res) => {
         if (type === 'postgresql') {
             const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 15000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3897,6 +4953,7 @@ app.post('/api/get-ipn-ipdx', async (req, res) => {
         const ph2 = type === 'postgresql' ? '$2' : '?';
         const queryStr = `
             SELECT i2.hn, i2.an,
+              i1.doctor AS doctor_code,
               i1.icd10 AS diag, CASE WHEN i1.icd10 IS NOT NULL THEN 'Y' ELSE 'N' END AS check_diag,
               i1.diagtype AS dxtype, CASE WHEN (i1.diagtype IS NOT NULL AND i1.diagtype <> '') THEN 'Y' ELSE 'N' END AS check_diagtype,
               d.licenseno, CASE WHEN (d.licenseno IS NOT NULL AND d.licenseno <> '') THEN 'Y' ELSE 'N' END AS check_licenseno
@@ -3911,7 +4968,7 @@ app.post('/api/get-ipn-ipdx', async (req, res) => {
         if (type === 'postgresql') {
             const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -3942,6 +4999,7 @@ app.post('/api/get-ipn-ipop', async (req, res) => {
         const queryStr = `
             SELECT i.hn, op.an,
               ot.name AS oper_type,
+              op.doctor AS doctor_code,
               op.icd9 AS oper, CASE WHEN (op.icd9 IS NOT NULL AND op.icd9 <> '') THEN 'Y' ELSE 'N' END AS check_icd9,
               op.opdate AS datein, CASE WHEN op.opdate IS NOT NULL THEN 'Y' ELSE 'N' END AS check_datein,
               op.optime AS timein, CASE WHEN (op.optime IS NOT NULL AND op.optime <> '00:00:00') THEN 'Y' ELSE 'N' END AS check_timein,
@@ -3959,7 +5017,7 @@ app.post('/api/get-ipn-ipop', async (req, res) => {
         if (type === 'postgresql') {
             const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -4009,7 +5067,7 @@ app.post('/api/get-ipn-invoices', async (req, res) => {
         if (type === 'postgresql') {
             const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -4060,7 +5118,7 @@ app.post('/api/get-ipn-billitems', async (req, res) => {
         if (type === 'postgresql') {
             const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 10000 });
             await client.connect();
-            const result = await client.query(queryStr, [dateFrom, dateTo]);
+            const result = await pgQueryLong(client, queryStr, [dateFrom, dateTo], 180000);
             await client.end();
             res.json({ success: true, data: result.rows, count: result.rows.length });
         } else {
@@ -4775,22 +5833,88 @@ app.post('/api/get-basic-lab', async (req, res) => {
 });
 
 // 6. BloodBank
+// เคยช้ามากเพราะสั่ง ALTER TABLE / CREATE INDEX ใหม่ทุกครั้งที่เปิดหน้า
+// ตอนนี้ตรวจจากแคตตาล็อกก่อน (ไม่จับล็อก) แล้วค่อยสั่งเฉพาะตอนที่ยังไม่มีจริง ๆ
+// และจำผลไว้ ครั้งต่อไปของฐานข้อมูลเดิมจะข้ามการตรวจไปเลย
+const bbSchemaChecked = new Map();   // 'host:port/db' -> { hasCol: bool }
+
 app.post('/api/get-basic-bloodbank', async (req, res) => {
+    const t0 = Date.now();
+    const step = {};
     try {
         const { host, port, database, user, password, type } = req.body;
-        const addCols = async (client, isPg) => {
+        const cacheKey = host + ':' + port + '/' + database;
+
+        // ---- ตรวจ/เตรียมโครงสร้างตาราง โดยไม่ไปค้างรอล็อก ----
+        const ensureSchema = async (client, isPg) => {
+            const cached = bbSchemaChecked.get(cacheKey);
+            if (cached) { step.schema = 'ข้ามการตรวจ (ตรวจไปแล้ว)'; return cached.hasCol; }
+
+            const s0 = Date.now();
+            let hasCol = false;
             if (isPg) {
-                await client.query(`ALTER TABLE lab_items ADD COLUMN IF NOT EXISTS no_lab_catalog CHAR(1)`).catch(()=>{});
-                await client.query(`CREATE INDEX IF NOT EXISTS idx_lab_catalog_import_detail_lc_code ON lab_catalog_import_detail(lab_catalog_lc_code)`).catch(()=>{});
+                const col = await client.query(
+                    `SELECT 1 FROM information_schema.columns
+                      WHERE table_name = 'lab_items' AND column_name = 'no_lab_catalog'`);
+                hasCol = col.rowCount > 0;
+
+                if (!hasCol) {
+                    // ยอมแพ้เร็วดีกว่าไปขวางงานอื่นในโรงพยาบาล
+                    await client.query('SET lock_timeout = 3000').catch(() => {});
+                    try {
+                        await client.query(`ALTER TABLE lab_items ADD COLUMN no_lab_catalog CHAR(1)`);
+                        hasCol = true;
+                    } catch (e) {
+                        console.warn('BasicBloodBank: เพิ่มคอลัมน์ no_lab_catalog ไม่ได้ -', e.message);
+                    }
+                    await client.query('SET lock_timeout = 0').catch(() => {});
+                }
+
+                const ix = await client.query(
+                    `SELECT 1 FROM pg_indexes
+                      WHERE tablename = 'lab_catalog_import_detail'
+                        AND indexname = 'idx_lab_catalog_import_detail_lc_code'`);
+                if (!ix.rowCount) {
+                    await client.query('SET lock_timeout = 3000').catch(() => {});
+                    await client.query(
+                        `CREATE INDEX idx_lab_catalog_import_detail_lc_code
+                           ON lab_catalog_import_detail(lab_catalog_lc_code)`).catch(e =>
+                        console.warn('BasicBloodBank: สร้างดัชนีไม่ได้ -', e.message));
+                    await client.query('SET lock_timeout = 0').catch(() => {});
+                }
             } else {
-                const [rows] = await client.execute(`SELECT COUNT(*) AS cnt FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='lab_items' AND COLUMN_NAME='no_lab_catalog'`);
-                if (!rows[0].cnt) await client.execute(`ALTER TABLE \`lab_items\` ADD COLUMN \`no_lab_catalog\` CHAR(1) NULL`).catch(()=>{});
-                const [idxRows] = await client.execute(`SELECT COUNT(*) AS cnt FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='lab_catalog_import_detail' AND INDEX_NAME='idx_lab_catalog_import_detail_lc_code'`);
-                if (!idxRows[0].cnt) await client.execute(`CREATE INDEX \`idx_lab_catalog_import_detail_lc_code\` ON \`lab_catalog_import_detail\`(\`lab_catalog_lc_code\`)`).catch(()=>{});
+                const [c1] = await client.execute(
+                    `SELECT COUNT(*) AS cnt FROM information_schema.COLUMNS
+                      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_items'
+                        AND COLUMN_NAME = 'no_lab_catalog'`);
+                hasCol = c1[0].cnt > 0;
+                if (!hasCol) {
+                    try {
+                        await client.execute(`ALTER TABLE \`lab_items\` ADD COLUMN \`no_lab_catalog\` CHAR(1) NULL`);
+                        hasCol = true;
+                    } catch (e) {
+                        console.warn('BasicBloodBank: เพิ่มคอลัมน์ no_lab_catalog ไม่ได้ -', e.message);
+                    }
+                }
+                const [i1] = await client.execute(
+                    `SELECT COUNT(*) AS cnt FROM information_schema.STATISTICS
+                      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lab_catalog_import_detail'
+                        AND INDEX_NAME = 'idx_lab_catalog_import_detail_lc_code'`);
+                if (!i1[0].cnt) {
+                    await client.execute(
+                        `CREATE INDEX \`idx_lab_catalog_import_detail_lc_code\`
+                           ON \`lab_catalog_import_detail\`(\`lab_catalog_lc_code\`)`).catch(e =>
+                        console.warn('BasicBloodBank: สร้างดัชนีไม่ได้ -', e.message));
+                }
             }
+
+            bbSchemaChecked.set(cacheKey, { hasCol: hasCol });
+            step.schema = (Date.now() - s0) + ' ms';
+            return hasCol;
         };
 
-        const buildQuery = () => `
+        // ถ้าเพิ่มคอลัมน์ไม่ได้ ก็ยังแสดงข้อมูลส่วนที่เหลือได้ แค่ช่องนั้นว่าง
+        const buildQuery = (hasCol) => `
             SELECT bb.blb_bloodbank_items_id AS bloodbank_id,
             bb.blb_bloodbank_items_name AS bloodbank_name,
             bb.icode AS bloodbank_icode,
@@ -4801,7 +5925,7 @@ app.post('/api/get-basic-bloodbank', async (req, res) => {
             (CASE WHEN (lc.lab_catalog_lc_code IS NULL OR lc.lab_catalog_lc_code='') THEN 'N' ELSE 'Y' END) AS lab_catalog_icode_check,
             lc.lab_catalog_tmlt,
             (CASE WHEN (lc.lab_catalog_tmlt IS NULL OR lc.lab_catalog_tmlt='') THEN 'N' ELSE 'Y' END) AS lab_catalog_tmlt_check,
-            lc.lab_catalog_name, n.name AS nondrug_name, li.no_lab_catalog
+            lc.lab_catalog_name, n.name AS nondrug_name, ${hasCol ? 'li.no_lab_catalog' : 'NULL AS no_lab_catalog'}
             FROM blb_bloodbank_items bb
             LEFT OUTER JOIN lab_catalog_import_detail lc ON lc.lab_catalog_lc_code = bb.icode
             LEFT OUTER JOIN nondrugitems n ON n.icode = bb.icode
@@ -4809,30 +5933,47 @@ app.post('/api/get-basic-bloodbank', async (req, res) => {
             WHERE bb.active = 'Y'
             GROUP BY bb.blb_bloodbank_items_id, bb.blb_bloodbank_items_name, bb.icode,
             bb.blb_bloodbank_items_unit, bb.tmlt_code, lc.lab_catalog_lc_code,
-            lc.lab_catalog_tmlt, lc.lab_catalog_name, n.name, li.no_lab_catalog
+            lc.lab_catalog_tmlt, lc.lab_catalog_name, n.name${hasCol ? ', li.no_lab_catalog' : ''}
             ORDER BY bb.blb_bloodbank_items_name
         `;
+
         let rows;
         if (type === 'postgresql') {
             const client = new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 15000 });
+            const c0 = Date.now();
             await client.connect();
-            await addCols(client, true);
-            await client.query(`SET statement_timeout = 55000`); // 55 วินาที
-            const result = await client.query(buildQuery());
+            step.connect = (Date.now() - c0) + ' ms';
+
+            // ตั้งเวลาจำกัดก่อนทำอะไรกับตาราง ของเดิมตั้งทีหลัง DDL จึงไม่คุ้มครอง
+            await client.query('SET statement_timeout = 55000').catch(() => {});
+            const hasCol = await ensureSchema(client, true);
+
+            const q0 = Date.now();
+            const result = await client.query(buildQuery(hasCol));
+            step.select = (Date.now() - q0) + ' ms';
             await client.end();
             rows = result.rows;
         } else {
+            const c0 = Date.now();
             const connection = await mysql.createConnection({ host, port, user, password, database, connectTimeout: 15000 });
-            await addCols(connection, false);
-            await connection.execute(`SET SESSION max_execution_time = 55000`); // 55 วินาที (MySQL 5.7.8+)
-            const [r] = await connection.execute(buildQuery());
+            step.connect = (Date.now() - c0) + ' ms';
+
+            await connection.execute('SET SESSION max_execution_time = 55000').catch(() => {});
+            const hasCol = await ensureSchema(connection, false);
+
+            const q0 = Date.now();
+            const [r] = await connection.execute(buildQuery(hasCol));
+            step.select = (Date.now() - q0) + ' ms';
             await connection.end();
             rows = r;
         }
+
         const normalized = rows.map(r => { const o={}; Object.keys(r).forEach(k=>{ o[k.toLowerCase()]=r[k]; }); return o; });
+        console.log('[BloodBank] ' + host + '/' + database + ' รวม ' + (Date.now() - t0) + ' ms  ' +
+                    JSON.stringify(step) + '  ' + normalized.length + ' แถว');
         res.json({ success: true, data: normalized, count: normalized.length });
     } catch (error) {
-        console.error('BasicBloodBank error:', error);
+        console.error('BasicBloodBank error (' + (Date.now() - t0) + ' ms, ' + JSON.stringify(step) + '):', error.message);
         res.json({ success: false, error: error.message });
     }
 });
@@ -5976,7 +7117,7 @@ app.post('/api/fdh-update-field', async (req, res) => {
             ipt_accident_emtype: { pkField: 'accident_emtype_id',  editableFields: ['accident_emtype_name'] },
             ipt_oper_code:       { pkField: 'ipt_oper_code',        editableFields: ['name', 'icd9cm'] },
             health_med_doctor:   { pkField: 'health_med_doctor_id', editableFields: ['health_med_doctor_name', 'license_number', 'doctor_code'] },
-            drugitems:           { pkField: 'icode',                editableFields: ['sks_price', 'sks_drug_code', 'sks_product_category_id', 'sks_clain_control_type_id'] },
+            drugitems:           { pkField: 'icode',                editableFields: ['sks_price', 'sks_drug_code', 'sks_product_category_id', 'sks_clain_control_type_id', 'did', 'tmt_tp_code', 'units'] },
             drugcat:             { pkField: 'drugcat_id',           editableFields: ['drugcat_name', 'drug_usage_type_id'] },
             lab_catalog:         { pkField: 'lab_catalog_lc_code',  editableFields: ['lab_catalog_lc_name', 'lab_catalog_group_code'] },
             religion:            { pkField: 'religion',              editableFields: ['name', 'nhso_code'] },
@@ -6861,30 +8002,319 @@ app.post('/api/update-fdh-ins-hospital', async (req, res) => {
 });
 
 // ==================== Basic Checker Endpoints ====================
+// พอร์ตมาจาก hosxp_checker/index.php ทั้งหมด (ของเดิมเป็น PHP ซึ่งเซิร์ฟเวอร์นี้รันไม่ได้)
+// ยกมาครบทุกหัวข้อ รวมหมวดค่าใช้จ่ายที่สร้างจากตาราง income
+// และตัวเทียบชื่อคอลัมน์สำรอง เพราะ HOSxP แต่ละรุ่นตั้งชื่อคอลัมน์ไม่เหมือนกัน
 
-// Helper: run a completeness check for one column in a table
-// Returns: { lbl, note, tbl, col, wh, tot, ok, skip, err }
-async function chkBasic(conn, dbType, tbl, col, lbl, wh = '1=1', note = '', extraNulls = []) {
-    const q = dbType === 'postgresql' ? '"' : '`';
-    const castCol = dbType === 'postgresql' ? `"${col}"::text` : `\`${col}\``;
-    const emptyParts = [`${q}${col}${q} IS NULL`, `${castCol} = ''`];
-    for (const v of extraNulls) emptyParts.push(`${castCol} = '${v}'`);
-    const emptyExpr = `(${emptyParts.join(' OR ')})`;
-    const sql = `SELECT COUNT(*) AS tot, SUM(CASE WHEN ${emptyExpr} THEN 0 ELSE 1 END) AS ok FROM ${q}${tbl}${q} WHERE ${wh}`;
-    try {
-        if (dbType === 'postgresql') {
-            const result = await conn.query(sql);
-            const row = result.rows[0];
-            return { lbl, note, tbl, col, wh, tot: parseInt(row.tot) || 0, ok: parseInt(row.ok) || 0, skip: false };
-        } else {
-            const [rows] = await conn.execute(sql);
-            const row = rows[0];
-            return { lbl, note, tbl, col, wh, tot: parseInt(row.tot) || 0, ok: parseInt(row.ok) || 0, skip: false };
+// ชื่อคอลัมน์มาตรฐาน -> ชื่อที่อาจใช้แทนกันได้ในบางรุ่น
+const BC_COL_ALIASES = {
+    fname: ['officer_fname', 'first_name', 'name'],
+    lname: ['officer_lname', 'last_name'],
+    pname: ['officer_pname', 'prefix'],
+    name: ['officer_name', 'full_name'],
+    loginname: ['officer_login_name', 'login_name', 'username', 'officer_code'],
+    officer_group_id: ['officer_group_list_text', 'groupid'],
+    home_ward: ['ward_id', 'home_ward_id'],
+    location_code: ['room_id', 'location_id'],
+    ename: ['doctor_name_en', 'name_en', 'fullname_en', 'doctor_ename'],
+    doctor_name_en: ['ename', 'name_en', 'fullname_en'],
+    birth_date: ['birthday', 'birthdate', 'dob', 'date_of_birth'],
+    active: ['is_active', 'status', 'use_status', 'enabled', 'istatus', 'isuse',
+        'officer_active', 'ward_active', 'depcode_active', 'active_status',
+        'lab_items_use', 'xray_items_use'],
+    officer_active: ['active', 'is_active', 'status', 'enabled', 'isuse'],
+    ward_active: ['active', 'is_active', 'status', 'enabled', 'isuse'],
+    depcode_active: ['active', 'is_active', 'status', 'enabled', 'isuse'],
+    active_status: ['active', 'is_active', 'status', 'enabled', 'isuse'],
+    isuse: ['active', 'is_active', 'status', 'use_status', 'enabled', 'active_status'],
+    position_id: ['position', 'pos_id', 'doctor_position_id'],
+    cid: ['citizen_id', 'national_id', 'id_card'],
+    licenseno: ['license_no', 'license_number'],
+    provider_type_code: ['provider_type', 'prov_type_code'],
+    special: ['speciality', 'specialization'],
+    name_th: ['drug_name_th', 'trade_name_th'],
+    print_name: ['drug_print_name', 'short_name'],
+    strength_name: ['strength', 'drug_strength'],
+    dosage_id: ['drug_dosage_id', 'dosage_form_id'],
+    tmtpp_code: ['tmt_code', 'tmt_pp_code'],
+    tptmt_code: ['tpt_code'],
+    generic_id: ['drug_generic_id', 'gp_code'],
+    color: ['drug_color', 'pill_color'],
+    sickness_name_th: ['indication_th', 'use_for_th'],
+    sickness_name_en: ['indication_en', 'use_for_en'],
+    important_drug: ['is_important', 'essential_drug'],
+    licenseno_standard: ['standard_code', 'drug_license_standard'],
+    adptype: ['adp_type', 'adptype_code', 'adp_type_id'],
+    adpcode: ['adp_code', 'adp_item_code'],
+    sss_reimburse: ['sss_claim', 'reimburse_sss', 'sss_reimbursement', 'claim_sss'],
+    eclaim_group: ['eclaim_code', 'e_claim_group', 'eclaim_group_code', 'e_claim_code'],
+    lab_items_name: ['lab_name', 'item_name'],
+    lab_unit: ['unit', 'lab_items_unit'],
+    lab_group_code: ['lab_group', 'group_code'],
+    lab_normal_value: ['normal_value', 'ref_value'],
+    lab_critical_value: ['critical_value', 'panic_value'],
+    lis_code: ['lis_item_code', 'external_code'],
+    xray_group_code: ['xray_group', 'group_code'],
+    when_bill: ['billing_time', 'bill_when'],
+    ward_name: ['name'],
+    clinic_name: ['name'],
+    send_report: ['send_43', 'report_flag'],
+    chronic: ['is_chronic', 'chronic_flag'],
+    appoint_day: ['appoint_days', 'appointment_day'],
+    bed_code: ['code'],
+    bed_name: ['name'],
+    pttype_group_id: ['pttype_group', 'group_id'],
+    grouper_version: ['grouper_ver', 'drg_grouper_version'],
+    icd9sname: ['short_name', 'icd9_short_name', 'name'],
+    icd9name: ['icd9_name', 'icd9code', 'icd9_code'],
+    icd9_type_id: ['icd9type_id', 'oper_type_id'],
+    checkup_group_name: ['name', 'group_name'],
+    company_id: ['org_id', 'organization_id'],
+    vaccine_name: ['name', 'vaccine_item_name'],
+    lot_no: ['lot_number', 'batch_no'],
+    food_name: ['name', 'food_item_name'],
+    food_type_id: ['type_id', 'food_type'],
+    meal_id: ['meal', 'meal_type_id'],
+    cc_name: ['name', 'chief_complaint'],
+    hpi_name: ['name', 'hpi_text'],
+    pe_name: ['name', 'pe_text'],
+    istatus: ['use_status', 'active', 'is_active', 'drug_status', 'status', 'enabled'],
+    use_status: ['istatus', 'active', 'is_active', 'drug_status', 'status', 'enabled'],
+    bill_group_code: ['bill_group', 'billing_group_code', 'billgroup_code'],
+    druguse2_name: ['name', 'druguse_name'],
+    druguse3_id: ['druguse_id', 'mode3_id'],
+    druguse_name: ['name', 'druguse2_name'],
+    drugunit: ['unit', 'drug_unit'],
+    frequency: ['freq', 'drug_frequency'],
+    drugtime: ['time', 'drug_time'],
+    dose: ['drug_dose', 'dosage'],
+    officer_group_name: ['name', 'group_name'],
+};
+
+const BC_ALLOWED_TABLES = new Set([
+    'doctor', 'officer', 'opduser', 'officer_group', 'officer_hospital_department', 'officer_department',
+    'pttype', 'pttype_service_charge', 'kskdepartment', 'clinic', 'spclty', 'ward', 'roomno', 'bedno', 'bed',
+    'drugitems', 'nondrugitems', 'nondrugitems_sks_bc', 'labitems', 'lab_items', 'xrayitems', 'xray_items', 'xray_form_head',
+    'blb_blood_items', 'er_oper_code', 'ipt_oper_code',
+    'operation_item', 'operation_anes_oper',
+    'druguse', 'druguse2', 'drugusage', 'income',
+    'icd9operitem', 'physic_items', 'dttm',
+    'checkup_group', 'vaccine_item', 'vaccine_lot',
+    'nutrition_food_type', 'nutrition_food_sub_type', 'nutrition_food', 'nutrition_food_supply',
+    'nutrition_food_sub_day', 'nutrition_food_day', 'nutrition_food_disease', 'nutrition_food_special',
+    'nutri_consult_item', 'nutri_consult_screen_title', 'nutri_consult_report_title', 'nutri_consult_sub_type',
+    'cc_text', 'hpi_text', 'pe_text',
+    'health_med_operation_item',
+]);
+
+const BC_STATUS_CANDIDATES = ['officer_active', 'isuse', 'istatus', 'use_status', 'active', 'is_active', 'status', 'enabled'];
+
+const BC_CODE_PRIORITY = {
+    doctor: ['doctor_code', 'code'],
+    officer: ['officer_login_name', 'officer_id'],
+    pttype: ['pttype', 'pcode'],
+    kskdepartment: ['depcode', 'department_id', 'id'],
+    clinic: ['clinic', 'code'],
+    spclty: ['spclty', 'code'],
+    ward: ['ward', 'code'],
+    roomno: ['roomno', 'code'],
+    bedno: ['bedno', 'bed_id', 'id'],
+    bed: ['bed_code', 'code'],
+    drugitems: ['icode', 'code'],
+    nondrugitems: ['icode', 'code'],
+    labitems: ['lab_items_code', 'code'],
+    xrayitems: ['xray_items_code', 'code'],
+    xray_items: ['xray_items_code', 'code'],
+    xray_form_head: ['xray_form_head_id', 'id'],
+    blb_blood_items: ['blb_blood_items_code', 'code', 'id'],
+    er_oper_code: ['er_oper_code_id', 'code', 'id'],
+    ipt_oper_code: ['ipt_oper_code_id', 'code', 'id'],
+    operation_item: ['operation_item_id', 'code', 'id'],
+    operation_anes_oper: ['operation_anes_oper_id', 'code', 'id'],
+    dttm: ['dttm_id', 'code', 'id'],
+    physic_items: ['physic_items_id', 'code', 'id'],
+    nutrition_food_type: ['nutrition_food_type_id', 'id'],
+    nutrition_food_sub_type: ['nutrition_food_sub_type_id', 'id'],
+    nutrition_food: ['nutrition_food_id', 'id'],
+    nutrition_food_supply: ['nutrition_food_supply_id', 'id'],
+    nutrition_food_sub_day: ['nutrition_food_sub_day_id', 'id'],
+    nutrition_food_day: ['nutrition_food_day_id', 'id'],
+    nutrition_food_disease: ['nutrition_food_disease_id', 'id'],
+    nutrition_food_special: ['nutrition_food_special_id', 'id'],
+    nutri_consult_item: ['nutri_consult_item_id', 'id'],
+    nutri_consult_screen_title: ['nutri_consult_screen_title_id', 'id'],
+    nutri_consult_report_title: ['nutri_consult_report_title_id', 'id'],
+    nutri_consult_sub_type: ['nutri_consult_sub_type_id', 'id'],
+    druguse: ['druguse_id', 'id'],
+    druguse2: ['druguse2_id', 'id'],
+    drugusage: ['code', 'drugusage_id', 'id'],
+    officer_group: ['officer_group_id', 'id'],
+    officer_hospital_department: ['officer_id', 'id'],
+    officer_department: ['officer_id', 'id'],
+    pttype_service_charge: ['pttype', 'id'],
+    checkup_group: ['checkup_group_id', 'id'],
+    vaccine_item: ['vaccine_id', 'code'],
+    vaccine_lot: ['lot_no', 'id'],
+    food_item: ['food_id', 'code'],
+    health_med_operation_item: ['health_med_operation_item_id', 'id'],
+    lab_items: ['lab_items_code', 'lab_items_id', 'id'],
+};
+
+function bcIncomeIcon(name) {
+    const n = String(name || '');
+    const has = s => n.indexOf(s) >= 0;
+    if (has('ห้อง') || has('อาหาร')) return '🍽️';
+    if (has('อวัยวะเทียม') || has('อุปกรณ์บำบัด')) return '🦾';
+    if (has('ยากลับบ้าน')) return '🏠';
+    if (has('ยานอกบัญชี') || has('ยานอก')) return '💉';
+    if (has('ยาสมุนไพร') || has('สมุนไพร')) return '🌿';
+    if (has('ยา') || has('บัญชียา')) return '💊';
+    if (has('เวชภัณฑ์')) return '🩹';
+    if (has('โลหิต') || has('เลือด')) return '🩸';
+    if (has('รังสี')) return '☢️';
+    if (has('เทคนิคการแพทย์') || has('พยาธิ')) return '🔬';
+    if (has('วินิจฉัย') || has('วิธีพิเศษ')) return '🏷️';
+    if (has('อุปกรณ์') || has('เครื่องมือ')) return '🔧';
+    if (has('หัตถการ') || has('วิสัญญี')) return '⚕️';
+    if (has('พยาบาล')) return '👩‍⚕️';
+    if (has('ทันต')) return '🦷';
+    if (has('กายภาพ') || has('เวชกรรมฟื้นฟู')) return '🤸';
+    if (has('ฝังเข็ม') || has('โรคศิลปะ')) return '🪡';
+    if (has('แพทย์แผนไทย') || has('แผนไทย')) return '🌿';
+    if (has('ธรรมเนียม') || has('ร่วมจ่าย')) return '💳';
+    if (has('ใบรับรองแพทย์') || has('ตรวจร่างกาย')) return '📋';
+    if (has('ส่งเสริม') || has('ป้องกัน')) return '🛡️';
+    if (has('สารอาหาร') || has('เส้นเลือด')) return '🫀';
+    return '💰';
+}
+
+// เครื่องมือตรวจที่ผูกกับคอนเนกชันหนึ่ง ๆ (ตรงกับ chk / chkLinked / wCol / cntTbl ของ PHP)
+function bcTools(conn, dbType) {
+    const isPg = dbType === 'postgresql';
+    const QI = n => isPg ? '"' + String(n).replace(/"/g, '""') + '"'
+                         : '`' + String(n).replace(/`/g, '``') + '`';
+    const Q = v => "'" + String(v).replace(/'/g, "''") + "'";
+
+    async function run(sql) {
+        if (isPg) {
+            const r = await conn.query(sql);
+            return { rows: r.rows || [], fields: r.fields || [] };
         }
-    } catch (err) {
-        // table or column not found — mark as skip
-        return { lbl, note, tbl, col, wh, tot: 0, ok: 0, skip: true, err: err.message };
+        const [rows, fields] = await conn.query(sql);
+        return { rows: rows || [], fields: fields || [] };
     }
+
+    // เก็บเป็น Promise ไม่ใช่ผลลัพธ์ หลายคำสั่งที่ยิงพร้อมกันจะได้ไม่ probe ตารางเดิมซ้ำ
+    const colCache = new Map();
+    function getCols(tbl) {
+        if (!colCache.has(tbl)) {
+            colCache.set(tbl, run('SELECT * FROM ' + QI(tbl) + ' LIMIT 0')
+                .then(r => {
+                    const cols = (r.fields || []).map(f => String(f.name).toLowerCase());
+                    return cols.length ? cols : ['__exists__'];
+                })
+                .catch(() => false));   // false = ไม่มีตารางนี้
+        }
+        return colCache.get(tbl);
+    }
+
+    async function resolveCol(tbl, col) {
+        const cols = await getCols(tbl);
+        if (cols === false) return null;
+        if (cols.indexOf(String(col).toLowerCase()) >= 0) return col;
+        for (const a of (BC_COL_ALIASES[col] || [])) {
+            if (cols.indexOf(String(a).toLowerCase()) >= 0) return a;
+        }
+        return null;
+    }
+
+    // wCol — คืนเงื่อนไข col = val ถ้าหาคอลัมน์เจอ ไม่เจอคืน 1=1 (ไม่กรอง)
+    async function W(tbl, col, val) {
+        const cols = await getCols(tbl);
+        if (cols === false) return '1=1';
+        const cands = [col].concat(BC_COL_ALIASES[col] || []);
+        for (const c of cands) {
+            if (cols.indexOf(String(c).toLowerCase()) >= 0) {
+                return QI(c) + ' = ' + (/^-?\d+(\.\d+)?$/.test(String(val)) ? val : Q(val));
+            }
+        }
+        return '1=1';
+    }
+
+    // chk — ตรวจว่าคอลัมน์หนึ่งกรอกครบกี่แถว
+    async function C(tbl, col, lbl, wh, note, extraNulls) {
+        wh = wh || '1=1';
+        note = note || '';
+        extraNulls = extraNulls || [];
+        const r = { lbl, note, tbl, col, wh, tot: 0, ok: 0, err: null, skip: false };
+
+        const resolved = await resolveCol(tbl, col);
+        if (resolved === null) {
+            r.skip = true;
+            r.note = (note ? note + ' · ' : '') + 'ไม่พบคอลัมน์ในฐานข้อมูลนี้';
+            return r;
+        }
+        r.col = resolved;
+
+        try {
+            const nulls = [''].concat(extraNulls);
+            const qcol = QI(resolved);
+            const castCol = isPg ? qcol + '::text' : qcol;
+            const empty = qcol + ' IS NULL OR ' + castCol + ' IN (' + nulls.map(Q).join(',') + ')';
+            const sql = 'SELECT COUNT(*) AS tot, SUM(CASE WHEN (' + empty + ') THEN 0 ELSE 1 END) AS ok'
+                      + ' FROM ' + QI(tbl) + ' WHERE ' + wh;
+            const row = (await run(sql)).rows[0] || {};
+            r.tot = parseInt(row.tot, 10) || 0;
+            r.ok = parseInt(row.ok, 10) || 0;
+            if (extraNulls.length) {
+                // ให้หน้ารายละเอียดใช้ WHERE ชุดนี้ตรง ๆ ผ่านรหัส _raw_
+                r.wh = '(' + wh + ') AND (' + empty + ')';
+                r.col = '_raw_';
+            }
+        } catch (e) {
+            r.err = e.message;
+        }
+        return r;
+    }
+
+    // chkLinked — ตรวจว่าแถวในตารางหลักมีข้อมูลผูกอยู่ในอีกตารางหรือไม่
+    async function CL(mainTbl, mainWhere, joinTbl, joinKey, chkCol, lbl, emptyVals) {
+        const r = { lbl, note: '', tbl: mainTbl, col: '_raw_', wh: '1=2', tot: 0, ok: 0, err: null, skip: false };
+        try {
+            const qMain = QI(mainTbl), qJoin = QI(joinTbl);
+            let okSubq;
+            if (chkCol === null || chkCol === undefined) {
+                okSubq = 'SELECT ' + joinKey + ' FROM ' + qJoin;
+            } else {
+                const vals = Array.from(new Set((emptyVals || ['']).concat([''])));
+                const qc = isPg ? '"' + chkCol + '"' : '`' + chkCol + '`';
+                const castC = isPg ? qc + '::text' : 'CAST(' + qc + ' AS CHAR)';
+                const notEmpty = qc + ' IS NOT NULL AND ' + castC + ' NOT IN (' + vals.map(Q).join(',') + ')';
+                okSubq = 'SELECT ' + joinKey + ' FROM ' + qJoin + ' WHERE ' + notEmpty;
+            }
+            const sql = 'SELECT (SELECT COUNT(*) FROM ' + qMain + ' WHERE ' + mainWhere + ') AS tot,'
+                      + ' (SELECT COUNT(*) FROM ' + qMain + ' WHERE ' + mainWhere + ' AND ' + joinKey + ' IN (' + okSubq + ')) AS ok';
+            const row = (await run(sql)).rows[0] || {};
+            r.tot = parseInt(row.tot, 10) || 0;
+            r.ok = parseInt(row.ok, 10) || 0;
+            r.wh = mainWhere + ' AND ' + joinKey + ' NOT IN (' + okSubq + ')';
+        } catch (e) {
+            r.err = e.message;
+        }
+        return r;
+    }
+
+    // cntTbl — นับจำนวนแถว ถ้าไม่มีตารางคืน -1
+    async function CNT(tbl, wh) {
+        const cols = await getCols(tbl);
+        if (cols === false) return -1;
+        try {
+            const row = (await run('SELECT COUNT(*) AS c FROM ' + QI(tbl) + ' WHERE ' + (wh || '1=1'))).rows[0] || {};
+            return parseInt(row.c !== undefined ? row.c : row.count, 10) || 0;
+        } catch (e) { return -1; }
+    }
+
+    return { isPg, QI, Q, run, getCols, resolveCol, W, C, CL, CNT };
 }
 
 // POST /api/basic-checker/run
@@ -6893,142 +8323,502 @@ app.post('/api/basic-checker/run', async (req, res) => {
     let conn = null;
     try {
         if (type === 'postgresql') {
-            conn = new PgClient({ host, port, user, password, database, connectionTimeoutMillis: 10000 });
+            conn = new PgClient({ host, port: parseInt(port), user, password, database, connectionTimeoutMillis: 15000 });
             await conn.connect();
+            await conn.query('SET statement_timeout = 180000').catch(() => {});
         } else {
-            conn = await mysql.createConnection({ host, port, user, password, database, connectTimeout: 10000 });
+            conn = await mysql.createConnection({ host, port, user, password, database, connectTimeout: 15000 });
         }
 
-        const C = (tbl, col, lbl, wh, note, extraNulls) => chkBasic(conn, type, tbl, col, lbl, wh, note, extraNulls);
+        const T = bcTools(conn, type);
+        const { QI, Q, C, CL, CNT, W, isPg } = T;
+        const sections = [];
+        const badge = (rows, code) => rows.map(r => Object.assign(r, { badge: code }));
+        const info = r => Object.assign(r, { info: true });
 
-        // Section 1: บุคลากรทางการแพทย์
-        const wd1 = "active='Y'";
-        const s1rows = await Promise.all([
-            C('doctor', 'name',       'คำนำหน้า-ชื่อ-นามสกุล', wd1, 'ส่งออก 43 แฟ้ม'),
-            C('doctor', 'pname',      'คำนำหน้า',               wd1),
-            C('doctor', 'fname',      'ชื่อ',                    wd1),
-            C('doctor', 'lname',      'นามสกุล',                 wd1),
-            C('doctor', 'licenseno',  'เลขใบประกอบวิชาชีพ',      wd1),
-            C('doctor', 'cid',        'เลขบัตรประชาชน',           wd1),
-            C('doctor', 'position_id','ตำแหน่ง',                 wd1),
+        // 1. บุคลากรทางการแพทย์
+        const wd1 = await W('doctor', 'active', 'Y');
+        const wd1_ename = wd1 + ' AND position_id IN (1,2,11)';
+        sections.push({ id: 'doctor', lbl: '1. บุคลากรทางการแพทย์', icon: '👨‍⚕️', rows: await Promise.all([
+            C('doctor', 'name', 'คำนำหน้า-ชื่อ-นามสกุล', wd1, 'ส่งออก 43 แฟ้ม'),
+            C('doctor', 'pname', 'คำนำหน้า', wd1),
+            C('doctor', 'fname', 'ชื่อ', wd1),
+            C('doctor', 'lname', 'นามสกุล', wd1),
+            C('doctor', 'ename', 'ชื่อภาษาอังกฤษ', wd1_ename, 'แพทย์/ทันตแพทย์/เภสัชกร (position_id 1,2,11)'),
+            C('doctor', 'licenseno', 'เลขใบประกอบวิชาชีพ', wd1),
+            C('doctor', 'provider_type_code', 'Provider', wd1),
+            C('doctor', 'position_id', 'ตำแหน่ง', wd1),
+            C('doctor', 'cid', 'เลขบัตรประชาชน (CID)', wd1),
+            C('doctor', 'active', 'สถานะ', wd1),
+            C('doctor', 'birth_date', 'วันเกิด', wd1, '', ['0000-00-00']),
+        ]) });
+
+        // 2. Login การใช้งานโปรแกรม
+        const wd2 = await W('officer', 'officer_active', 'Y');
+        sections.push({ id: 'login', lbl: '2. Login การใช้งานโปรแกรม', icon: '🔑', rows: await Promise.all([
+            C('officer', 'officer_login_name', 'User (Login Name)', wd2),
+            C('officer', 'officer_name', 'ชื่อ-นามสกุล', wd2),
+            C('officer', 'officer_group_list_text', 'กลุ่มสิทธิการใช้งาน', wd2),
+            C('officer', 'officer_doctor_code', 'รหัสบุคลากร', wd2),
+            C('officer', 'officer_active', 'สถานะ', wd2),
+            C('officer', 'officer_cid', 'เลขที่บัตรประชาชน', wd2),
+            C('officer_hospital_department', 'officer_id', 'สาขา'),
+            C('officer_department', 'officer_id', 'ห้องทำงาน'),
+        ]) });
+
+        // 3. User Group
+        const og = await CNT('officer_group');
+        const ogm = await CNT('officer_group_module_access');
+        const ogt = await CNT('officer_group_task_access');
+        sections.push({
+            id: 'ugroup', lbl: '3. User Group', icon: '👥',
+            counts: [
+                { lbl: 'officer_group', cnt: og, note: 'จำนวน Group' },
+                { lbl: 'officer_group_module_access', cnt: ogm, note: 'Module Access ที่กำหนด' },
+                { lbl: 'officer_group_task_access', cnt: ogt, note: 'Task Access ที่กำหนด' },
+            ],
+            rows: await Promise.all([
+                C('officer_group', 'officer_group_name', 'ชื่อกลุ่ม'),
+            ])
+        });
+
+        // 4. สิทธิการรักษาของผู้ป่วย
+        const wd4 = await W('pttype', 'isuse', 'Y');
+        const wd4_noexp = wd4 + ' AND ' + QI('noexpire') + " = 'N'";
+        const wd4_sks = wd4 + ' AND ' + QI('hipdata_code') + " IN ('OFC','SSS')";
+        const likeNot = isPg ? 'NOT ILIKE' : 'NOT LIKE';
+        const wd4_sks_nohealth = wd4_sks + ' AND ' + QI('name') + ' ' + likeNot + " '%ตรวจสุขภาพ%'";
+        sections.push({ id: 'pttype', lbl: '4. สิทธิการรักษาของผู้ป่วย', icon: '🏥', rows: await Promise.all([
+            C('pttype', 'name', 'ชื่อสิทธิ', wd4),
+            C('pttype', 'pcode', 'สิทธิมาตรฐาน', wd4),
+            C('pttype', 'paidst', 'การชำระเงิน', wd4),
+            C('pttype', 'isuse', 'สถานะ', wd4),
+            C('pttype', 'pttype_price_policy_type_id', 'ผังค่าบริการ', wd4),
+            C('pttype', 'pttype_price_group_id', 'กลุ่มค่าบริการ', wd4),
+            C('pttype', 'hipdata_code', 'รหัสมาตรฐาน INSCL', wd4),
+            C('pttype', 'nhso_code', 'รหัสมาตรฐาน สปสช.', wd4),
+            C('pttype', 'grouper_release', 'ใช้ Grouper Version', wd4),
+            C('pttype', 'sks_benefit_plan_type_id', 'Benefit plan สกส. (เฉพาะ OFC/SSS)', wd4_sks, 'เช็คเฉพาะ hipdata_code IN OFC,SSS'),
+            C('pttype', 'noexpire', 'วันหมดอายุต้องใส่ (เฉพาะ noexpire=N)', wd4_noexp, 'เช็คเฉพาะ noexpire=N'),
+            C('pttype', 'print_presc_ned', 'ระบุเหตุผลยานอกบัญชี (เฉพาะ OFC/SSS ยกเว้นตรวจสุขภาพ)', wd4_sks_nohealth, 'เช็คเฉพาะ OFC/SSS ยกเว้นชื่อมีคำว่าตรวจสุขภาพ', ['N']),
+            C('pttype', 'finance_round_money', 'ปัดเศษ=N (ปกส/ขรก เฉพาะ OFC/SSS)', wd4_sks, 'เช็คเฉพาะ hipdata_code IN OFC,SSS', ['Y']),
+            C('pttype_service_charge', 'pttype', 'ค่าธรรมเนียมสิทธิอัตโนมัติ'),
+        ]) });
+
+        // 5. ห้องตรวจ / คลินิก / แผนก
+        const wd5k = await W('kskdepartment', 'depcode_active', 'Y');
+        const wd5c = await W('clinic', 'active_status', 'Y');
+        const wd5s = await W('spclty', 'active_status', 'Y');
+        sections.push({ id: 'clinic', lbl: '5. ห้องตรวจ / คลินิก / แผนก', icon: '🏨', rows: await Promise.all([
+            C('kskdepartment', 'department', '[ห้องตรวจ] ชื่อห้อง', wd5k),
+            C('kskdepartment', 'hospital_department_id', '[ห้องตรวจ] สาขา', wd5k),
+            C('kskdepartment', 'spclty', '[ห้องตรวจ] แผนก', wd5k),
+            C('kskdepartment', 'depcode_active', '[ห้องตรวจ] เปิดใช้งาน', wd5k),
+            C('clinic', 'name', '[คลินิก] ชื่อคลินิก', wd5c),
+            C('clinic', 'hosxp_clinic_type_id', '[คลินิก] ประเภทโรค', wd5c),
+            C('clinic', 'chronic', '[คลินิก] เป็นโรคเรื้อรังหรือไม่', wd5c),
+            C('clinic', 'app_limit_qty', '[คลินิก] จำกัดวันนัดตามวันของคลินิก', wd5c),
+            C('clinic', 'no_export', '[คลินิก] ส่ง 43 แฟ้มหรือไม่', wd5c),
+            C('clinic', 'active_status', '[คลินิก] เปิดใช้งาน', wd5c),
+            C('spclty', 'name', '[แผนก] ชื่อแผนก', wd5s),
+            C('spclty', 'no_export_43', '[แผนก] ส่ง 43 แฟ้มหรือไม่', wd5s),
+            C('spclty', 'no_service_charge', '[แผนก] การคิดค่าธรรมเนียมอัตโนมัติ', wd5s),
+            C('spclty', 'active_status', '[แผนก] เปิดใช้งาน', wd5s),
+        ]) });
+
+        // 6. ตึก / ห้อง / เตียง ผู้ป่วยใน
+        const wd6w = await W('ward', 'ward_active', 'Y');
+        const wd6r = await W('roomno', 'active', 'Y');
+        sections.push({ id: 'ward', lbl: '6. ตึก / ห้อง / เตียง ผู้ป่วยใน', icon: '🛏️', rows: await Promise.all([
+            C('ward', 'name', '[ตึก] ชื่อตึก', wd6w),
+            C('ward', 'spclty', '[ตึก] แผนก', wd6w),
+            C('ward', 'ward_active', '[ตึก] เปิดใช้งาน', wd6w),
+            C('roomno', 'name', '[ห้อง] ชื่อห้อง', wd6r),
+            C('roomno', 'roomtype', '[ห้อง] ประเภทห้อง', wd6r),
+            C('roomno', 'ward', '[ห้อง] ตึก (ยกเว้น roomtype=6)', (wd6r !== '1=1' ? wd6r + ' AND ' : '') + 'roomtype <> 6'),
+            C('bedno', 'roomno', '[เตียง] ห้อง'),
+            C('bedno', 'bed_status_type_id', '[เตียง] สถานะเตียง'),
+            C('bedno', 'bedtype', '[เตียง] ประเภทเตียง (ยกเว้น bed_status_type_id=3)', 'bed_status_type_id <> 3'),
+            C('bedno', 'room_charge_icode', '[เตียง] ค่าบริการอัตโนมัติ (bed_status_type_id=1 ยกเว้น roomtype=5)', 'bed_status_type_id = 1 AND roomno NOT IN (SELECT roomno FROM roomno WHERE roomtype = 5)'),
+        ]) });
+
+        // ตัวช่วยสร้าง WHERE ตรวจยาควบคุมจากชื่อยา (ใช้ในหมวด 03/17)
+        const likeOp = isPg ? 'ILIKE' : 'LIKE';
+        const buildCtrlWhere = (names, baseWhere) => {
+            const parts = [];
+            names.forEach(n => {
+                const v = Q('%' + n + '%');
+                parts.push('generic_name ' + likeOp + ' ' + v);
+                parts.push('name ' + likeOp + ' ' + v);
+                parts.push('thai_name ' + likeOp + ' ' + v);
+            });
+            const nameWhere = '(' + parts.join(' OR ') + ')';
+            return baseWhere !== '1=1' ? baseWhere + ' AND ' + nameWhere : nameWhere;
+        };
+
+        // 8. วิธีใช้ยา Mode2
+        const dw8 = await W('drugusage', 'status', 'Y');
+        sections.push({ id: 'mode2', lbl: '8. วิธีใช้ยา Mode2', icon: '📋', rows: await Promise.all([
+            C('drugusage', 'code', 'Code', dw8),
+            C('drugusage', 'status', 'เปิดใช้งาน', dw8),
+            C('drugusage', 'doctor_use', 'ติ๊กใช้สำหรับแพทย์', dw8),
+            C('drugusage', 'shortlist', 'Short List', dw8),
+            C('drugusage', 'common_name', 'Common Name', dw8),
+            C('drugusage', 'dosageform', 'Dosage Form', dw8),
+            C('drugusage', 'name1', 'วิธีใช้ภาษาไทย (name1)', dw8),
+            C('drugusage', 'ename1', 'วิธีใช้ภาษาอังกฤษ (ename1)', dw8),
+            C('drugusage', 'opi_usage_code', 'Dispense Mode Link', dw8),
+            C('drugusage', 'use_opi_mode2', 'ติ๊กบังคับใช้วิธีใช้ mode2', dw8),
+        ]) });
+
+        // 9. วิธีใช้ยา Mode3
+        const wd9 = await W('druguse', 'isuse', 'Y');
+        sections.push({ id: 'mode3', lbl: '9. วิธีใช้ยา Mode3', icon: '📋', rows: await Promise.all([
+            C('druguse', 'druguse_name', 'วิธีใช้', wd9),
+            C('druguse', 'drugunit', 'หน่วย', wd9),
+            C('druguse', 'frequency', 'ความถี่', wd9),
+            C('druguse', 'drugtime', 'เวลา', wd9),
+            C('druguse', 'dose', 'Dose', wd9),
+        ]) });
+
+        // 10+. หมวดค่าใช้จ่าย — สร้างจากตาราง income อัตโนมัติ (ต่าง รพ. ต่างหมวด)
+        const dw = await W('drugitems', 'istatus', 'Y');
+        let incomeRows = [];
+        try {
+            incomeRows = (await T.run('SELECT income, name FROM income ORDER BY income')).rows;
+        } catch (e) {
+            try {
+                incomeRows = (await T.run(
+                    "SELECT DISTINCT income::text AS income, income::text AS name FROM nondrugitems WHERE income IS NOT NULL ORDER BY income"
+                )).rows;
+            } catch (e2) { incomeRows = []; }
+        }
+
+        let billSecNum = 10;
+        const drugIncomeCheck = { '03': 'ยาในบัญชียาหลักแห่งชาติ', '17': 'ยานอกบัญชียาหลักแห่งชาติ' };
+        const wStatusNd = await W('nondrugitems', 'istatus', 'Y');
+        const wExcludeNd = isPg ? "name NOT ILIKE '%ส่วนเกิน%'" : "name NOT LIKE '%ส่วนเกิน%'";
+
+        for (const ir of incomeRows) {
+            let code = String(ir.income === null || ir.income === undefined ? '' : ir.income).trim();
+            const nm = String(ir.name === null || ir.name === undefined ? code : ir.name).trim();
+            if (code === '') continue;
+            if (['04', '20'].indexOf(code) >= 0) continue;
+            if (nm.indexOf('ส่วนเกิน') >= 0) continue;
+            if (/^\d+$/.test(code) && code.length < 2) code = code.padStart(2, '0');
+
+            const codeInt = String(parseInt(code, 10));
+            const wBill = isPg ? "income::text IN (" + Q(code) + "," + Q(codeInt) + ")"
+                               : "income IN (" + Q(code) + "," + Q(codeInt) + ")";
+            const w = (wStatusNd !== '1=1') ? wBill + ' AND ' + wStatusNd + ' AND ' + wExcludeNd
+                                            : wBill + ' AND ' + wExcludeNd;
+
+            const sec = {
+                id: 'bill' + code,
+                lbl: billSecNum + '. หมวด ' + nm,
+                icon: bcIncomeIcon(nm),
+                rows: badge(await Promise.all([
+                    C('nondrugitems', 'income', 'หมวดค่ารักษาพยาบาล', w),
+                    C('nondrugitems', 'name', 'ชื่อภาษาไทย', w),
+                    C('nondrugitems', 'ename', 'ชื่อภาษาอังกฤษ', w),
+                    C('nondrugitems', 'price', 'ราคาขาย', w, '', ['0', '0.00']),
+                    ...(['03', '04', '17', '20'].indexOf(code) >= 0
+                        ? [C('nondrugitems', 'unitcost', 'ราคาทุน', w, '', ['0', '0.00'])] : []),
+                    C('nondrugitems', 'billcode', 'Billcode', w),
+                    C('nondrugitems', 'nhso_adp_type_id', 'ADP Type', w),
+                    C('nondrugitems', 'nhso_adp_code', 'ADP Code', w),
+                    C('nondrugitems', 'enable_sks_opd', 'ส่งเบิก สกส. OPD', w),
+                    C('nondrugitems', 'enable_sks_ipd', 'ส่งเบิก สกส. IPD', w),
+                    C('nondrugitems', 'istatus', 'เปิดใช้งาน', w),
+                    C('nondrugitems', 'unit', 'หน่วย', w),
+                    C('nondrugitems', 'no_remed', 'ไม่ Remed', w),
+                ]), code)
+            };
+
+            // หมวด 01/02 — ตรวจการตั้งค่าเบิกตามสิทธิ (nondrugitems_sks_bc) เพิ่ม
+            if (['01', '02'].indexOf(code) >= 0) {
+                sec.rows = sec.rows.concat(await Promise.all([
+                    CL('nondrugitems', w, 'nondrugitems_sks_bc', 'icode', null, '[สกส.] ตั้งค่าการเบิกตามสิทธิ'),
+                    CL('nondrugitems', w, 'nondrugitems_sks_bc', 'icode', 'income', '[สกส.] หมวดค่ารักษาพยาบาล'),
+                    CL('nondrugitems', w, 'nondrugitems_sks_bc', 'icode', 'bill_code', '[สกส.] Bill Code'),
+                    CL('nondrugitems', w, 'nondrugitems_sks_bc', 'icode', 'claim_amount', '[สกส.] ยอดเบิกได้', ['0', '0.00']),
+                    CL('nondrugitems', w, 'nondrugitems_sks_bc', 'icode', 'rev_date', '[สกส.] rev_date', ['0000-00-00']),
+                ]));
+            }
+
+            // หมวด 18 ค่าธรรมเนียมร่วมจ่าย — ตรวจเฉพาะ 4 ช่อง
+            if (code === '18') {
+                sec.rows = badge(await Promise.all([
+                    C('nondrugitems', 'income', 'หมวดค่ารักษาพยาบาล', w),
+                    C('nondrugitems', 'name', 'ชื่อภาษาไทย', w),
+                    C('nondrugitems', 'ename', 'ชื่อภาษาอังกฤษ', w),
+                    C('nondrugitems', 'price', 'ราคาขาย', w, '', ['0', '0.00']),
+                ]), code);
+            }
+
+            // หมวด 03 / 17 — ต่อรายการตรวจของ drugitems เข้าในหัวข้อเดียวกัน
+            if (drugIncomeCheck[code]) {
+                sec.hide_zero = true;
+                const wInc = isPg ? "income::text IN (" + Q(code) + "," + Q(codeInt) + ")"
+                                  : "income IN (" + Q(code) + "," + Q(codeInt) + ")";
+                const wDrugInc = dw !== '1=1' ? dw + ' AND ' + wInc : wInc;
+                const wTTMT = wDrugInc + ' AND sks_product_category_id IN (SELECT sks_product_category_id FROM sks_product_category WHERE name '
+                    + likeOp + " '%แผนไทย%')";
+                sec.rows = sec.rows.concat(await Promise.all([
+                    C('drugitems', 'name', '[ยา] ชื่อการค้า', wDrugInc),
+                    C('drugitems', 'trade_name', '[ยา] ชื่อยา (trade_name)', wDrugInc),
+                    C('drugitems', 'strength', '[ยา] ความแรง/Strength', wDrugInc),
+                    C('drugitems', 'units', '[ยา] หน่วยนับ', wDrugInc),
+                    C('drugitems', 'dosageform', '[ยา] รูปแบบยา', wDrugInc),
+                    C('drugitems', 'generic_name', '[ยา] ชื่อสามัญ', wDrugInc),
+                    C('drugitems', 'name_print', '[ยา] ชื่อพิมพ์', wDrugInc),
+                    C('drugitems', 'drugaccount', '[ยา] บัญชียา', wDrugInc),
+                    C('drugitems', 'drug_control_type_id', '[ยา] ประเภทควบคุม', wDrugInc),
+                    C('drugitems', 'tmt_gp_code', '[ยา] รหัส TMT GP', wDrugInc),
+                    C('drugitems', 'tmt_tp_code', '[ยา] รหัส TMT TP', wDrugInc),
+                    C('drugitems', 'ttmt_code', '[ยา] รหัส TTMT (เฉพาะยาแผนไทย)', wTTMT),
+                    C('drugitems', 'thai_name', '[ยา] ชื่อภาษาไทย', wDrugInc),
+                    C('drugitems', 'sks_product_category_id', '[ยา] ประเภทผลิตภัณฑ์ สกส.', wDrugInc),
+                    C('drugitems', 'sks_clain_control_type_id', '[ยา] ประเภทควบคุม สกส.', wDrugInc),
+                    C('drugitems', 'sks_drug_code', '[ยา] รหัสยา สกส.', wDrugInc),
+                    C('drugitems', 'drug_control_type_id', '[ยาควบคุม] ยาเสพติดให้โทษ ประเภท 1',
+                        buildCtrlWhere(['Heroin', 'เฮโรอีน', 'Diacetylmorphine', 'Cocaine', 'โคเคน',
+                            'MDMA', 'Ecstasy', 'LSD', 'Lysergic', 'Methamphetamine', 'เมทแอมเฟตามีน',
+                            'Amphetamine', 'แอมเฟตามีน'], wDrugInc)),
+                    C('drugitems', 'drug_control_type_id', '[ยาควบคุม] ยาเสพติดให้โทษ ประเภท 2',
+                        buildCtrlWhere(['Morphine', 'มอร์ฟีน', 'Fentanyl', 'เฟนทานิล',
+                            'Pethidine', 'เพทิดีน', 'Meperidine', 'Methadone', 'เมทาโดน',
+                            'Oxycodone', 'ออกซิโคโดน', 'Hydromorphone', 'ไฮโดรมอร์โฟน',
+                            'Buprenorphine', 'บูพรีนอร์ฟีน', 'Tramadol', 'ทราเมดอล',
+                            'Codeine', 'โคดีอีน'], wDrugInc)),
+                    C('drugitems', 'drug_control_type_id', '[ยาควบคุม] ยาเสพติดให้โทษ ประเภท 3',
+                        buildCtrlWhere(['Dihydrocodeine', 'ไดไฮโดรโคดีอีน',
+                            'Ethylmorphine', 'เอทิลมอร์ฟีน'], wDrugInc)),
+                    C('drugitems', 'drug_control_type_id', '[ยาควบคุม] ยาเสพติดให้โทษ ประเภท 4',
+                        buildCtrlWhere(['Cannabis', 'กัญชา', 'Marijuana', 'THC', 'Tetrahydrocannabinol'], wDrugInc)),
+                    C('drugitems', 'drug_control_type_id', '[ยาควบคุม] ยาเสพติดให้โทษ ประเภท 5',
+                        buildCtrlWhere(['กระท่อม', 'Kratom', 'Mitragyna', 'Mitragynine'], wDrugInc)),
+                    C('drugitems', 'drug_control_type_id', '[ยาควบคุม] วัตถุออกฤทธิ์ต่อจิตประสาท ประเภท 1',
+                        buildCtrlWhere(['Midazolam', 'มิดาโซแลม'], wDrugInc)),
+                    C('drugitems', 'drug_control_type_id', '[ยาควบคุม] วัตถุออกฤทธิ์ต่อจิตประสาท ประเภท 2',
+                        buildCtrlWhere(['Diazepam', 'ไดอาซีแพม', 'ไดอะซีแพม',
+                            'Alprazolam', 'แอลปราโซแลม', 'Clonazepam', 'โคลนาซีแพม',
+                            'Lorazepam', 'โลราซีแพม', 'Zolpidem', 'โซลพิเดม',
+                            'Triazolam', 'ไตรอาโซแลม', 'Nitrazepam', 'นิทราซีแพม',
+                            'Flunitrazepam', 'ฟลูนิทราซีแพม'], wDrugInc)),
+                    C('drugitems', 'drug_control_type_id', '[ยาควบคุม] วัตถุออกฤทธิ์ต่อจิตประสาท ประเภท 3',
+                        buildCtrlWhere(['Phenobarbital', 'ฟีโนบาร์บิทอล', 'Phenobarbitone',
+                            'Barbiturate', 'บาร์บิทูเรต', 'Amobarbital', 'Butabarbital',
+                            'Secobarbital', 'Pentobarbital', 'เพนโทบาร์บิทอล'], wDrugInc)),
+                    C('drugitems', 'drug_control_type_id', '[ยาควบคุม] วัตถุออกฤทธิ์ต่อจิตประสาท ประเภท 4',
+                        buildCtrlWhere(['Ketamine', 'คีตามีน', 'Meprobamate', 'มีโพรบาเมท',
+                            'Chlordiazepoxide', 'คลอร์ไดอาซีพอกไซด์', 'Clorazepate', 'โคลราซีเพต',
+                            'Oxazepam', 'ออกซาซีแพม', 'Temazepam', 'เทมาซีแพม',
+                            'Flurazepam', 'ฟลูราซีแพม', 'Bromazepam', 'โบรมาซีแพม',
+                            'Estazolam', 'เอสตาโซแลม'], wDrugInc)),
+                ]));
+            }
+
+            sections.push(sec);
+            billSecNum++;
+        }
+
+        // 27. รายการ LAB Test
+        const wd27 = await W('lab_items', 'isuse', 'Y');
+        sections.push({ id: 'lab', lbl: '27. รายการ LAB Test', icon: '🧪', rows: await Promise.all([
+            C('lab_items', 'lab_items_name', 'ชื่อรายการ LAB', wd27),
+            C('lab_items', 'lab_items_group', 'กลุ่ม LAB', wd27),
+            C('lab_items', 'lab_items_unit', 'หน่วย', wd27),
+            C('lab_items', 'lab_items_normal_value', 'ค่าปกติ', wd27),
+            C('lab_items', 'lab_items_default_value', 'ค่ามาตรฐาน', wd27),
+            C('lab_items', 'critical_range_min_male', 'ค่าวิกฤตสูง (ชาย min)', wd27),
+            C('lab_items', 'critical_range_max_male', 'ค่าวิกฤตสูง (ชาย max)', wd27),
+            C('lab_items', 'critical_range_min_female', 'ค่าวิกฤตสูง (หญิง min)', wd27),
+            C('lab_items', 'critical_range_max_female', 'ค่าวิกฤตสูง (หญิง max)', wd27),
+            C('lab_items', 'critical_range_min_male2', 'ค่าวิกฤตต่ำ (ชาย min)', wd27),
+            C('lab_items', 'critical_range_max_male2', 'ค่าวิกฤตต่ำ (ชาย max)', wd27),
+            C('lab_items', 'critical_range_min_female2', 'ค่าวิกฤตต่ำ (หญิง min)', wd27),
+            C('lab_items', 'critical_range_max_female2', 'ค่าวิกฤตต่ำ (หญิง max)', wd27),
+            C('lab_items', 'specimen_code', 'Specimen', wd27),
+            C('lab_items', 'display_order', 'ลำดับการรายงานผล', wd27),
+            C('lab_items', 'ecode', 'รหัสผูกกับ LIS', wd27),
+            C('lab_items', 'result_type', 'ประเภทการรายงานผล LAB', wd27),
+            C('lab_items', 'protect_result_by_user', 'สิทธิอ่านผล ตามเจ้าหน้าที่', wd27),
+            C('lab_items', 'protect_result_by_group', 'สิทธิอ่านผล ตามกลุ่ม', wd27),
+        ]) });
+
+        // 28. รายการ X-RAY
+        const wd28 = await W('xray_items', 'isuse', 'Y');
+        sections.push({ id: 'xray', lbl: '28. รายการ X-RAY', icon: '🩻', rows: await Promise.all([
+            C('xray_items', 'xray_items_name', 'ชื่อรายการ XRAY', wd28),
+            C('xray_items', 'xray_items_group', 'กลุ่มรายการ XRAY', wd28),
+            C('xray_items', 'service_price', 'ราคา OPD', wd28, '', ['0', '0.00']),
+            C('xray_items', 'service_price_ipd', 'ราคา IPD', wd28, '', ['0', '0.00']),
+        ]) });
+
+        // 29. วาดฟอร์ม X-RAY
+        sections.push({ id: 'xray_form', lbl: '29. วาดฟอร์ม X-RAY', icon: '📄', rows: await Promise.all([
+            C('xray_form_head', 'name', 'แบบฟอร์ม'),
+            C('xray_form_head', 'xray_group', 'ประเภท/อวัยวะ'),
+        ]) });
+
+        // 30. ข้อมูล Blood Bank
+        const wd30 = await W('blb_blood_items', 'isuse', 'Y');
+        sections.push({ id: 'blb', lbl: '30. ข้อมูล Blood Bank', icon: '🩸', rows: await Promise.all([
+            C('blb_blood_items', 'blb_blood_items_name', 'ชื่อชนิดโลหิต', wd30),
+            C('blb_blood_items', 'blb_blood_items_code', 'รหัสสภากาชาด', wd30),
+            C('blb_blood_items', 'blb_blood_items_icode', 'เชื่อมค่าบริการขอโลหิต', wd30),
+            C('blb_blood_items', 'blb_blood_recieve_icode', 'เชื่อมค่าบริการ Crossmatch', wd30),
+            C('blb_blood_items', 'blb_blood_crossmatch_icode', 'คิดค่า Crossmatch เมื่อ', wd30),
+            C('blb_blood_items', 'blb_blood_items_price', 'ราคา', wd30, '', ['0', '0.00']),
+        ]) });
+
+        // 31. หัตถการ OPD / 32. หัตถการ ER
+        const wdp2 = await W('er_oper_code', 'isuse', 'Y');
+        for (const [pid, plbl, picon] of [
+            ['er_opd', '31. รายการหัตถการ OPD (er_oper_code)', '🏥'],
+            ['er_er', '32. รายการหัตถการ ER  (er_oper_code)', '🚑'],
+        ]) {
+            sections.push({ id: pid, lbl: plbl, icon: picon, rows: await Promise.all([
+                C('er_oper_code', 'name', 'ชื่อรายการหัตถการ', wdp2),
+                C('er_oper_code', 'icd9cm', 'ICD9', wdp2),
+                C('er_oper_code', 'icd10tm', 'ICD10TM', wdp2),
+                C('er_oper_code', 'price', 'ค่าบริการ', wdp2, '', ['0', '0.00']),
+                C('er_oper_code', 'duration_minute', 'ระยะเวลา', wdp2),
+                C('er_oper_code', 'search_keyword', 'คำช่วยค้นหา', wdp2),
+            ]) });
+        }
+
+        // 33. รายการหัตถการ IPD / LR
+        const wdp3 = await W('ipt_oper_code', 'isuse', 'Y');
+        const iptRows = await Promise.all([
+            C('ipt_oper_code', 'name', 'ชื่อรายการหัตถการ', wdp3),
+            C('ipt_oper_code', 'icd9cm', 'ICD9', wdp3),
+            C('ipt_oper_code', 'price', 'ค่าบริการ', wdp3, '', ['0', '0.00']),
+            C('ipt_oper_code', 'use_opi_price', 'คิดราคาตามฝัง', wdp3),
+            C('ipt_oper_code', 'is_investigation', 'Investigation', wdp3),
+            C('ipt_oper_code', 'duration_minute', 'ระยะเวลา', wdp3),
+            C('ipt_oper_code', 'search_keyword', 'คำช่วยค้นหา', wdp3),
         ]);
+        [4, 5, 6].forEach(i => info(iptRows[i]));   // 3 รายการท้ายเป็นข้อมูลประกอบ ไม่นับเป็นข้อผิดพลาด
+        sections.push({ id: 'ipt_ipd', lbl: '33. รายการหัตถการ IPD / LR', icon: '🛏️', rows: iptRows });
 
-        // Section 2: Login
-        const wd2 = "officer_active='Y'";
-        const s2rows = await Promise.all([
-            C('officer', 'officer_login_name',      'User Login Name',   wd2),
-            C('officer', 'officer_name',            'ชื่อ-นามสกุล',      wd2),
-            C('officer', 'officer_group_list_text', 'กลุ่มสิทธิ์',       wd2),
-            C('officer', 'officer_cid',             'เลขบัตรประชาชน',    wd2),
-        ]);
+        // 35. รายการหัตถการ OR
+        const wd35 = await W('operation_item', 'isuse', 'Y');
+        sections.push({ id: 'proc_or', lbl: '35. รายการหัตถการ OR', icon: '🔪', rows: await Promise.all([
+            C('operation_item', 'operation_group_id', 'กลุ่มการผ่าตัด', wd35),
+            C('operation_item', 'name', 'ชื่อรายการผ่าตัด', wd35),
+            C('operation_item', 'icode', 'ชื่อค่าใช้จ่าย', wd35),
+            C('operation_item', 'icd9', 'ICD9', wd35),
+            C('operation_item', 'keyword', 'คำค้นหา', wd35),
+            C('operation_item', 'price', 'ราคา OPD', wd35, '', ['0', '0.00']),
+            C('operation_item', 'price_ipd', 'ราคา IPD', wd35, '', ['0', '0.00']),
+        ]) });
 
-        // Section 3: สิทธิการรักษา
-        const wd3 = "isuse='Y'";
-        const s3rows = await Promise.all([
-            C('pttype', 'name',             'ชื่อสิทธิ',        wd3),
-            C('pttype', 'pcode',            'สิทธิมาตรฐาน',     wd3),
-            C('pttype', 'paidst',           'การชำระเงิน',      wd3),
-            C('pttype', 'hipdata_code',     'รหัส INSCL',       wd3),
-            C('pttype', 'nhso_code',        'รหัส สปสช.',       wd3),
-            C('pttype', 'grouper_release',  'Grouper Version',  wd3),
-        ]);
+        // 36. รายการหัตถการวิสัญญี
+        const wd36 = await W('operation_anes_oper', 'isuse', 'Y');
+        sections.push({ id: 'proc_anes', lbl: '36. รายการหัตถการวิสัญญี', icon: '😴', rows: await Promise.all([
+            C('operation_anes_oper', 'operation_anes_oper_name', 'ชื่อหัตถการ', wd36),
+            C('operation_anes_oper', 'icode', 'ชื่อค่าใช้จ่าย', wd36),
+            C('operation_anes_oper', 'icd9', 'ICD9', wd36),
+        ]) });
 
-        // Section 4: ห้องตรวจ / คลินิก
-        const wd4 = "active_status='Y'";
-        const s4rows = await Promise.all([
-            C('clinic', 'name',                 'ชื่อคลินิก',      wd4),
-            C('clinic', 'hosxp_clinic_type_id', 'ประเภทโรค',       wd4),
-            C('clinic', 'chronic',              'โรคเรื้อรัง',     wd4),
-            C('clinic', 'no_export',            'ส่ง 43 แฟ้ม',    wd4),
-        ]);
+        // 37. รายการหัตถการทันตกรรม
+        const wd37 = await W('dttm', 'active_status', 'Y');
+        sections.push({ id: 'proc_dt', lbl: '37. รายการหัตถการทันตกรรม', icon: '🦷', rows: await Promise.all([
+            C('dttm', 'name', 'ชื่อรายการหัตถการ', wd37),
+            C('dttm', 'unit', 'หน่วย', wd37),
+            C('dttm', 'dttm_group_id', 'หมวด', wd37),
+            C('dttm', 'icd10', 'ICD10', wd37),
+            C('dttm', 'icd9cm', 'ICD9', wd37),
+            C('dttm', 'icode', 'รหัสค่าใช้จ่าย', wd37),
+            C('dttm', 'opd_price1', 'ราคา OPD', wd37, '', ['0', '0.00']),
+            C('dttm', 'ipd_price1', 'ราคา IPD', wd37, '', ['0', '0.00']),
+            C('dttm', 'treatment', 'ประเภทบริการ', wd37),
+            C('dttm', 'dt_treatment_type_id', 'ประเภทการรักษา', wd37),
+            C('dttm', 'dttm_dw_report_group_id', 'ประเภทหมวดรายงานทันตกรรม', wd37),
+            C('dttm', 'icd10tm_operation_code', 'ICD10TM', wd37),
+            C('dttm', 'search_keyword', 'คำช่วยค้นหา', wd37),
+            C('dttm', 'active_status', 'เปิดใช้งาน', wd37),
+        ]) });
 
-        // Section 5: ตึก/ห้อง/เตียง
-        const wd5w = "ward_active='Y'";
-        const wd5r = "active='Y'";
-        const s5rows = await Promise.all([
-            C('ward',   'name',     '[ตึก] ชื่อตึก',         wd5w),
-            C('ward',   'spclty',   '[ตึก] แผนก',            wd5w),
-            C('roomno', 'name',     '[ห้อง] ชื่อห้อง',       wd5r),
-            C('roomno', 'roomtype', '[ห้อง] ประเภทห้อง',     wd5r),
-            C('roomno', 'ward',     '[ห้อง] ตึก',            wd5r),
-        ]);
+        // 38. รายการหัตถการกายภาพ / รายการกายอุปกรณ์
+        const wd38 = await W('physic_items', 'active_status', 'Y');
+        sections.push({ id: 'proc_pt', lbl: '38. รายการหัตถการกายภาพ/รายการกายอุปกรณ์', icon: '🤸', rows: await Promise.all([
+            C('physic_items', 'name', 'ชื่อรายการ', wd38),
+            C('physic_items', 'active_status', 'เปิดใช้งาน', wd38),
+            C('physic_items', 'icode', 'ชื่อค่าบริการ', wd38),
+            C('physic_items', 'physic_group_id', 'กลุ่มงาน', wd38),
+            C('physic_items', 'physic_group_treatment_id', 'กลุ่มการรักษา', wd38),
+            C('physic_items', 'physic_items_minute', 'ระยะเวลาทำหัตถการ', wd38),
+            C('physic_items', 'price', 'ราคา', wd38, '', ['0', '0.00']),
+            C('physic_items', 'icd9', 'ICD9', wd38),
+            C('physic_items', 'f43_rehab_code', 'Rehab Code', wd38),
+        ]) });
 
-        // Section 6: รายการยา
-        const wd6 = "istatus='Y'";
-        const s6rows = await Promise.all([
-            C('drugitems', 'name',          'ชื่อยา',         wd6),
-            C('drugitems', 'strength_name', 'ความแรง',        wd6),
-            C('drugitems', 'dosage_id',     'รูปแบบยา',       wd6),
-            C('drugitems', 'units',         'หน่วยนับ',       wd6),
-            C('drugitems', 'price1',        'ราคาขาย',        wd6, '', ['0', '0.00']),
-        ]);
+        // 41. รายการหัตถการแพทย์แผนไทย
+        const dw41 = await W('health_med_operation_item', 'active_status', 'Y');
+        sections.push({ id: 'proc_tm', lbl: '41. รายการหัตถการแพทย์แผนไทย', icon: '🌿', rows: await Promise.all([
+            C('health_med_operation_item', 'health_med_operation_item_name', 'ชื่อรายการ', dw41),
+            C('health_med_operation_item', 'icode', 'รหัสค่าใช้จ่าย', dw41),
+            C('health_med_operation_item', 'icd10tm', 'ICD10TM', dw41),
+            C('health_med_operation_item', 'health_med_operation_type_id', 'ประเภทหัตถการ', dw41),
+            C('health_med_operation_item', 'price', 'ราคา', dw41, '', ['0', '0.00']),
+            C('health_med_operation_item', 'active_status', 'สถานะ', dw41),
+            C('health_med_operation_item', 'search_keyword', 'คำช่วยค้นหา', dw41),
+        ]) });
 
-        // Section 7: รายการ LAB
-        const wd7 = "isuse='Y'";
-        const s7rows = await Promise.all([
-            C('lab_items', 'lab_items_name',  'ชื่อรายการ LAB', wd7),
-            C('lab_items', 'lab_items_group', 'กลุ่ม',          wd7),
-            C('lab_items', 'lab_items_unit',  'หน่วย',          wd7),
-            C('lab_items', 'specimen_code',   'Specimen',       wd7),
-        ]);
+        // 42. ตรวจสุขภาพ (Check up)
+        sections.push({ id: 'checkup', lbl: '42. ตรวจสุขภาพ (Check up)', icon: '✅', rows: await Promise.all([
+            C('checkup_group', 'checkup_group_name', 'รายการ Package ตรวจสุขภาพ'),
+            C('checkup_group', 'company_id', 'รายชื่อองค์กร'),
+        ]) });
 
-        // Section 8: รายการ X-RAY
-        const wd8 = "isuse='Y'";
-        const s8rows = await Promise.all([
-            C('xray_items', 'xray_items_name',  'ชื่อ XRAY',    wd8),
-            C('xray_items', 'xray_items_group', 'กลุ่ม',        wd8),
-            C('xray_items', 'service_price',    'ราคา OPD',     wd8, '', ['0', '0.00']),
-        ]);
+        // 43. ข้อมูล Vaccine
+        sections.push({ id: 'vaccine', lbl: '43. ข้อมูล Vaccine', icon: '💉', rows: await Promise.all([
+            C('vaccine_item', 'vaccine_name', 'รายการ Vaccine'),
+            C('vaccine_lot', 'lot_no', 'Lot Vaccine'),
+        ]) });
 
-        // Section 9: หัตถการ OPD
-        const wd9 = "isuse='Y'";
-        const s9rows = await Promise.all([
-            C('er_oper_code', 'name',   'ชื่อหัตถการ',   wd9),
-            C('er_oper_code', 'icd9cm', 'ICD9',          wd9),
-            C('er_oper_code', 'price',  'ค่าบริการ',     wd9, '', ['0', '0.00']),
-        ]);
+        // 44. ข้อมูลรายการอาหาร (โภชนาการ)
+        sections.push({ id: 'food', lbl: '44. ข้อมูลรายการอาหาร (โภชนาการ)', icon: '🥗', rows: await Promise.all([
+            C('nutrition_food_type', 'nutrition_food_type_name', 'ชื่อกลุ่มอาหาร'),
+            C('nutrition_food_sub_type', 'nutrition_food_sub_type_name', 'ชื่อประเภทอาหาร'),
+            C('nutrition_food_sub_type', 'nutrition_food_type_id', 'กลุ่มอาหาร (ประเภท)'),
+            C('nutrition_food', 'nutrition_food_name', 'ชื่อเมนูอาหาร'),
+            C('nutrition_food', 'nutrition_food_sub_type_id', 'ประเภทอาหาร (เมนู)'),
+            C('nutrition_food', 'active', 'เปิดใช้งาน'),
+            C('nutrition_food_supply', 'nutrition_food_supply_name', 'ชื่ออาหารเสริม'),
+            C('nutrition_food_sub_day', 'nutrition_food_sub_day_name', 'ชื่อประเภทมื้ออาหาร'),
+            C('nutrition_food_day', 'nutrition_food_day_name', 'ชื่อมื้ออาหาร'),
+            C('nutrition_food_day', 'nutrition_food_sub_day_id', 'ประเภทมื้ออาหาร (มื้อ)'),
+            C('nutrition_food_disease', 'nutrition_food_disease_name', 'อาหารเฉพาะโรค'),
+            C('nutrition_food_special', 'nutrition_food_special_name', 'อาหารเฉพาะกลุ่ม'),
+        ]) });
 
-        // Section 10: หัตถการ IPD
-        const wd10 = "isuse='Y'";
-        const s10rows = await Promise.all([
-            C('ipt_oper_code', 'name',   'ชื่อหัตถการ',  wd10),
-            C('ipt_oper_code', 'icd9cm', 'ICD9',         wd10),
-            C('ipt_oper_code', 'price',  'ค่าบริการ',    wd10, '', ['0', '0.00']),
-        ]);
+        // 45. ข้อมูลรายการ Consult โภชนาการ
+        const wdNcs = await W('nutri_consult_screen_title', 'nutri_cs_screen_title_active', 'Y');
+        const wdNcr = await W('nutri_consult_report_title', 'nutri_cs_report_title_active', 'Y');
+        sections.push({ id: 'nutri_consult', lbl: '45. ข้อมูลรายการ Consult โภชนาการ', icon: '🧑‍⚕️', rows: await Promise.all([
+            C('nutri_consult_screen_title', 'nutri_cs_screen_title_name', 'ตัวเลือก ชักประวัติ (nutri_consult_screen_title)', wdNcs),
+            C('nutri_consult_report_title', 'nutri_cs_report_title_name', 'ตัวเลือก ให้คำแนะนำ (nutri_consult_report_title)', wdNcr),
+            C('nutri_consult_sub_type', 'nutri_consult_sub_type_name', 'ตัวเลือกกิจกรรม Consult — ชื่อ (nutri_consult_sub_type)'),
+            C('nutri_consult_sub_type', 'nutri_consult_type_id', 'ตัวเลือกกิจกรรม Consult — ประเภท (nutri_consult_type_id)'),
+        ]) });
 
-        // Section 11: Blood Bank
-        const wd11 = "isuse='Y'";
-        const s11rows = await Promise.all([
-            C('blb_blood_items', 'blb_blood_items_name',  'ชื่อ',  wd11),
-            C('blb_blood_items', 'blb_blood_items_code',  'รหัส',  wd11),
-            C('blb_blood_items', 'blb_blood_items_price', 'ราคา',  wd11, '', ['0']),
-        ]);
-
-        const sections = [
-            { id: 'doctor',    lbl: 'บุคลากรทางการแพทย์',        icon: '👨‍⚕️', rows: s1rows  },
-            { id: 'officer',   lbl: 'Login การใช้งานโปรแกรม',     icon: '🔑',   rows: s2rows  },
-            { id: 'pttype',    lbl: 'สิทธิการรักษาของผู้ป่วย',    icon: '🏥',   rows: s3rows  },
-            { id: 'clinic',    lbl: 'ห้องตรวจ / คลินิก',          icon: '🏨',   rows: s4rows  },
-            { id: 'ward',      lbl: 'ตึก/ห้อง/เตียง',             icon: '🛏️',  rows: s5rows  },
-            { id: 'drug',      lbl: 'รายการยา',                   icon: '💊',   rows: s6rows  },
-            { id: 'lab',       lbl: 'รายการ LAB',                  icon: '🔬',   rows: s7rows  },
-            { id: 'xray',      lbl: 'รายการ X-RAY',               icon: '🩻',   rows: s8rows  },
-            { id: 'er_oper',   lbl: 'หัตถการ OPD',                icon: '⚕️',   rows: s9rows  },
-            { id: 'ipt_oper',  lbl: 'หัตถการ IPD',                icon: '🏥',   rows: s10rows },
-            { id: 'blood',     lbl: 'ข้อมูล Blood Bank',           icon: '🩸',   rows: s11rows },
-        ];
+        // 46. คำค้น CC/HPI/PE
+        sections.push({ id: 'keyword', lbl: '46. คำค้น CC/HPI/PE', icon: '🔍', rows: await Promise.all([
+            C('cc_text', 'cc_name', 'CC (Chief Complaint)'),
+            C('hpi_text', 'hpi_name', 'HPI (History of Present Illness)'),
+            C('pe_text', 'pe_name', 'PE (Physical Examination)'),
+        ]) });
 
         res.json({ success: true, sections });
     } catch (error) {
         console.error('basic-checker/run error:', error);
         res.json({ success: false, error: error.message });
     } finally {
-        try {
-            if (conn) {
-                if (type === 'postgresql') await conn.end();
-                else await conn.end();
-            }
-        } catch (e) {}
+        try { if (conn) await conn.end(); } catch (e) { /* ปิดไม่ได้ก็ไม่เป็นไร */ }
     }
 });
 
@@ -7036,48 +8826,62 @@ app.post('/api/basic-checker/run', async (req, res) => {
 app.post('/api/basic-checker/detail', async (req, res) => {
     const { host, port, database, user, password, type, table, column, where } = req.body;
 
-    const ALLOWED_TABLES = new Set([
-        'doctor', 'officer', 'opduser', 'officer_group',
-        'pttype', 'kskdepartment', 'clinic', 'spclty',
-        'ward', 'roomno', 'bedno',
-        'drugitems', 'nondrugitems',
-        'lab_items', 'xray_items', 'blb_blood_items',
-        'er_oper_code', 'ipt_oper_code', 'operation_item',
-    ]);
+    const tbl = String(table || '').replace(/[^a-zA-Z0-9_]/g, '');
+    const col = String(column || '').replace(/[^a-zA-Z0-9_]/g, '');
+    const wh = String(where || '1=1');
 
-    if (!ALLOWED_TABLES.has(table)) {
-        return res.json({ success: false, error: 'table not allowed' });
-    }
-    if (!column || !where) {
-        return res.json({ success: false, error: 'missing params' });
-    }
+    if (!tbl || !col || wh.length > 5000) return res.json({ success: false, error: 'invalid params' });
+    if (!BC_ALLOWED_TABLES.has(tbl)) return res.json({ success: false, error: 'table not allowed' });
 
     let conn = null;
     try {
-        const q = type === 'postgresql' ? '"' : '`';
-        const castCol = type === 'postgresql' ? `"${column}"::text` : `\`${column}\``;
-        const emptyExpr = `(${q}${column}${q} IS NULL OR ${castCol} = '')`;
-        const whereClause = `(${emptyExpr}) AND (${where})`;
-        const sql = `SELECT * FROM ${q}${table}${q} WHERE ${whereClause} LIMIT 150`;
-
-        let rows = [];
         if (type === 'postgresql') {
-            conn = new PgClient({ host, port, user, password, database, connectionTimeoutMillis: 10000 });
+            conn = new PgClient({ host, port: parseInt(port), user, password, database, connectionTimeoutMillis: 15000 });
             await conn.connect();
-            const result = await conn.query(sql);
-            rows = result.rows;
+            await conn.query('SET statement_timeout = 120000').catch(() => {});
         } else {
-            conn = await mysql.createConnection({ host, port, user, password, database, connectTimeout: 10000 });
-            const [r] = await conn.execute(sql);
-            rows = r;
+            conn = await mysql.createConnection({ host, port, user, password, database, connectTimeout: 15000 });
         }
+
+        const T = bcTools(conn, type);
+        const QI = T.QI;
+        const qcol = QI(col), qtbl = QI(tbl);
+
+        // _raw_ แปลว่า WHERE ที่ส่งมารวมเงื่อนไข "ข้อมูลขาด" ไว้แล้ว
+        let empty;
+        if (col === '_raw_') {
+            empty = '1=1';
+        } else {
+            const castCol = T.isPg ? qcol + '::text' : qcol;
+            empty = qcol + " IS NULL OR " + castCol + " = ''";
+        }
+
+        const tblCols = await T.getCols(tbl);
+        const cols = tblCols === false ? [] : tblCols;
+
+        let sortActiveCol = null;
+        for (const c of BC_STATUS_CANDIDATES) { if (cols.indexOf(c) >= 0) { sortActiveCol = c; break; } }
+
+        let sortCodeCol = null;
+        for (const c of (BC_CODE_PRIORITY[tbl] || ['code', 'id'])) { if (cols.indexOf(c) >= 0) { sortCodeCol = c; break; } }
+        if (!sortCodeCol) {
+            for (const c of cols) { if (c === 'code' || /_code$/.test(c)) { sortCodeCol = c; break; } }
+        }
+
+        const orderParts = [];
+        if (sortActiveCol) orderParts.push('CASE WHEN ' + QI(sortActiveCol) + " = 'Y' THEN 0 ELSE 1 END");
+        if (sortCodeCol) orderParts.push(QI(sortCodeCol) + ' ASC');
+        const orderBy = orderParts.length ? ' ORDER BY ' + orderParts.join(', ') : '';
+
+        const sql = 'SELECT * FROM ' + qtbl + ' WHERE (' + empty + ') AND (' + wh + ')' + orderBy + ' LIMIT 150';
+        const rows = (await T.run(sql)).rows;
 
         res.json({ success: true, rows, count: rows.length });
     } catch (error) {
         console.error('basic-checker/detail error:', error);
         res.json({ success: false, error: error.message });
     } finally {
-        try { if (conn) await conn.end(); } catch (e) {}
+        try { if (conn) await conn.end(); } catch (e) { /* ปิดไม่ได้ก็ไม่เป็นไร */ }
     }
 });
 
@@ -7533,6 +9337,8 @@ app.post('/api/get-feeschedule-mammogram', async (req, res) => {
             INNER JOIN patient pt ON pt.hn = ov.hn
             LEFT  JOIN pttype ptt ON ptt.pttype = ov.pttype
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
                 -- ลำดับที่ 1 ต้องมีค่าใช้จ่าย ADP 42333
                 AND EXISTS (
                     SELECT 1 FROM opitemrece o
@@ -7883,6 +9689,22 @@ app.post('/api/get-feeschedule-dental-anc', async (req, res) => {
         const adpAllAgg = fsAgg(isPg, 'n4.nhso_adp_code', `FROM opitemrece o4 JOIN nondrugitems n4 ON n4.icode = o4.icode WHERE o4.vn = ov.vn AND n4.nhso_adp_code IS NOT NULL AND n4.nhso_adp_code <> ''`);
         const adpItemAgg = fsAgg(isPg, 'n3.name', `FROM opitemrece o3 JOIN nondrugitems n3 ON n3.icode = o3.icode WHERE o3.vn = ov.vn AND n3.nhso_adp_code IN (${quoted(DENTAL_ADP)})`);
 
+        // ผู้ให้บริการ — เอารหัสจากคนที่ลงรายการ ADP ของกองทุนนี้ก่อน (opitemrece.doctor)
+        // ไม่มีจึงใช้แพทย์เจ้าของวิสิต (ovst.doctor) แล้วเทียบ doctor.code เพื่อแสดงชื่อแทนรหัส
+        const providerCodeExpr = `COALESCE(
+                    (SELECT op9.doctor
+                       FROM opitemrece op9
+                       JOIN nondrugitems n9 ON n9.icode = op9.icode
+                      WHERE op9.vn = ov.vn
+                        AND n9.nhso_adp_code IN (${quoted(DENTAL_ADP)})
+                        AND op9.doctor IS NOT NULL AND op9.doctor <> ''
+                      ORDER BY op9.doctor LIMIT 1),
+                    ov.doctor)`;
+        const hasDoctorName = await fsHasColumn(cfg, 'doctor', 'name');
+        const providerNameExpr = hasDoctorName
+            ? `(SELECT dc.name FROM doctor dc WHERE dc.code = ${providerCodeExpr})`
+            : `NULL`;
+
         const sql = `
             SELECT DISTINCT
                 ov.vstdate                                AS "วันที่รับบริการ",
@@ -7898,6 +9720,8 @@ app.post('/api/get-feeschedule-dental-anc', async (req, res) => {
                 ov.pttype                                 AS "รหัสสิทธิ",
                 ptt.name                                  AS "ชื่อสิทธิ",
                 ptt.hipdata_code                          AS "hipdata_code",
+                ${providerCodeExpr}                       AS "f_provider_code",
+                ${providerNameExpr}                       AS "f_provider_name",
                 ${yn(hasAdp(DENTAL_ADP[0]))}              AS "f_adp0",
                 ${yn(hasAdp(DENTAL_ADP[1]))}              AS "f_adp1",
                 ${yn(hasDx)}                              AS "f_dx",
@@ -7913,6 +9737,8 @@ app.post('/api/get-feeschedule-dental-anc', async (req, res) => {
             INNER JOIN patient pt ON pt.hn = ov.hn
             LEFT  JOIN pttype ptt ON ptt.pttype = ov.pttype
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
                 -- ลำดับที่ 1 ต้องมี ADP 30008 หรือ 30009 อย่างน้อยหนึ่งตัว
                 AND EXISTS (
                     SELECT 1 FROM opitemrece o1
@@ -7954,6 +9780,10 @@ app.post('/api/get-feeschedule-dental-anc', async (req, res) => {
             // ICD10TM ที่ขาดทำให้ 'ไม่สมบูรณ์' แต่ไม่ทำให้ติ๊กเพิ่มได้
             const canAdd = missAdp.length > 0 || noDx;
 
+            // ผู้ให้บริการ — แสดงชื่อที่เทียบได้จาก doctor.code เทียบไม่เจอค่อยแสดงรหัสตามเดิม
+            const provCode = String(r['f_provider_code'] == null ? '' : r['f_provider_code']).trim();
+            const provName = String(r['f_provider_name'] == null ? '' : r['f_provider_name']).trim();
+
             const o = {
                 'วันที่รับบริการ': r['วันที่รับบริการ'],
                 'เวลารับบริการ': r['เวลารับบริการ'],
@@ -7962,6 +9792,7 @@ app.post('/api/get-feeschedule-dental-anc', async (req, res) => {
                 'สิ่งที่ต้องแก้': problems.join(' · ') || '-',
                 'ต้องเพิ่ม': canAdd ? 'Y' : 'N',
                 'ต้องตัด': bad ? 'Y' : 'N',
+                'ผู้ให้บริการ': provName || provCode || '-',
                 'ชื่อ-นามสกุล': r['ชื่อ-นามสกุล'],
                 'เลขบัตรประชาชน': r['เลขบัตรประชาชน'],
                 'เพศ': r['เพศ'],
@@ -8083,9 +9914,9 @@ app.post('/api/add-feeschedule-dental-anc-missing', async (req, res) => {
 
                         const items = await q(
                             `SELECT icode, name, price, income FROM nondrugitems
-                             WHERE nhso_adp_code = ${P(1)} AND istatus = '1' ORDER BY icode`, [code]);
+                             WHERE nhso_adp_code = ${P(1)} AND istatus = 'Y' ORDER BY icode`, [code]);
                         if (!items.length) {
-                            detail.skip.push(`ไม่พบรายการ ADP ${code} ที่เปิดใช้งาน (istatus='1')`);
+                            detail.skip.push(`ไม่พบรายการ ADP ${code} ที่เปิดใช้งาน (istatus='Y')`);
                             skipped++;
                             continue;
                         }
@@ -8203,6 +10034,8 @@ app.post('/api/get-feeschedule-iron', async (req, res) => {
             INNER JOIN patient pt ON pt.hn = ov.hn
             LEFT  JOIN pttype ptt ON ptt.pttype = ov.pttype
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
                 -- ลำดับที่ 1 ต้องมีค่าใช้จ่าย ADP 14001
                 AND EXISTS (
                     SELECT 1 FROM opitemrece o
@@ -8508,6 +10341,8 @@ app.post('/api/get-feeschedule-family-planning', async (req, res) => {
             INNER JOIN patient pt ON pt.hn = ov.hn
             LEFT  JOIN pttype ptt ON ptt.pttype = ov.pttype
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
                 AND ov.pttype IN (SELECT p2.pttype FROM pttype p2 WHERE p2.hipdata_code IN ('UCS','WEL','OFC','SSS'))
                 AND pt.nationality = '99'
                 AND pt.sex = '2'
@@ -8632,6 +10467,8 @@ app.post('/api/get-feeschedule-postal', async (req, res) => {
             INNER JOIN patient pt ON pt.hn = ov.hn
             LEFT  JOIN pttype ptt ON ptt.pttype = ov.pttype
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
                 AND ov.pttype IN (SELECT p2.pttype FROM pttype p2 WHERE p2.hipdata_code IN ('UCS','WEL'))
                 AND pt.nationality = '99'
                 AND EXISTS (
@@ -8833,6 +10670,179 @@ app.post('/api/er-settings-save', (req, res) => {
     }
 });
 
+// ---- ผูกกองทุน Fee Schedule กับห้องตรวจ ----
+// รูปแบบที่เก็บ: { map: { "ชื่อกองทุน": ["depcode", ...] }, na: ["ชื่อกองทุน", ...] }
+//   map = ห้องตรวจที่ผูกไว้   ->  สถานะ "ผูก feeschedule แล้ว"
+//   na  = กองทุนที่ รพ. ไม่มีบริการนี้
+//   ไม่อยู่ในทั้งสองอย่าง -> "ยังไม่ได้ผูก" (ค่าเริ่มต้น)
+const FS_DEPT_FILE = path.join(staticDir, 'preex-feeschedule-dept.json');
+
+function readFsDept() {
+    try {
+        const o = JSON.parse(fs.readFileSync(FS_DEPT_FILE, 'utf8'));
+        return {
+            map: (o && typeof o.map === 'object' && o.map) ? o.map : {},
+            na: (o && Array.isArray(o.na)) ? o.na : []
+        };
+    } catch (e) {
+        return { map: {}, na: [] };   // ยังไม่เคยตั้งค่า
+    }
+}
+
+app.post('/api/feeschedule-dept-map-get', (req, res) => {
+    const d = readFsDept();
+    res.json({ success: true, map: d.map, na: d.na });
+});
+
+app.post('/api/feeschedule-dept-map-save', (req, res) => {
+    try {
+        const okKey = k => /^[A-Za-z0-9_-]{1,64}$/.test(k);
+        const src = (req.body && req.body.map) || {};
+        const clean = {};
+        Object.keys(src).forEach(k => {
+            // กันค่าแปลกปลอม รับเฉพาะชื่อกองทุนและรหัสห้องตรวจที่เป็นตัวอักษร/ตัวเลขเท่านั้น
+            if (!okKey(k)) return;
+            const list = Array.isArray(src[k]) ? src[k] : [];
+            const deps = [];
+            list.forEach(d => {
+                const v = String(d).trim();
+                if (v && /^[A-Za-z0-9_-]{1,32}$/.test(v) && deps.indexOf(v) === -1) deps.push(v);
+            });
+            if (deps.length) clean[k] = deps;
+        });
+
+        const naSrc = (req.body && Array.isArray(req.body.na)) ? req.body.na : [];
+        const na = [];
+        naSrc.forEach(k => {
+            const v = String(k).trim();
+            // ผูกห้องตรวจไว้แล้วถือว่าใช้บริการนี้อยู่ จึงไม่นับเป็น "ไม่มีบริการ"
+            if (okKey(v) && !clean[v] && na.indexOf(v) === -1) na.push(v);
+        });
+
+        fs.writeFileSync(FS_DEPT_FILE, JSON.stringify({ map: clean, na: na }, null, 2), 'utf8');
+        res.json({ success: true, map: clean, na: na });
+    } catch (error) {
+        console.error('feeschedule-dept-map-save error:', error);
+        res.json({ success: false, error: error.message });
+    }
+});
+
+// ---- ตรวจสอบรหัส ADP ของแต่ละกองทุน ว่าตั้งไว้ในฐานข้อมูลแล้วหรือยัง ----
+// รายชื่อกองทุนสร้างจากนิยามจริงที่ระบบใช้ค้นหา (SIMPLE_FUNDS / FP_SUBS)
+// กองทุนที่เขียน endpoint แยกและรหัสกระจายอยู่ในโค้ด ระบุไว้ที่ FS_ADP_EXTRA
+const FS_ADP_EXTRA = [
+    { key: 'mammogram',        name: 'แมมโมแกรม + อัลตราซาวด์',        codes: ['42333'] },
+    { key: 'dental-anc',       name: 'ทันตกรรมในหญิงตั้งครรภ์',        codes: ['30008', '30009'] },
+    { key: 'iron-supplement',  name: 'ยาเม็ดเสริมธาตุเหล็ก',           codes: ['14001'] },
+    { key: 'er-quality',       name: 'ER คุณภาพ',                      codes: ['ER-EXT'], note: 'ER-EXT ต้องมี · WALKIN ต้องไม่มี' },
+    { key: 'postal-drug',      name: 'ส่งยาทางไปรษณีย์',               codes: ['DRUGP'] },
+    { key: 'hd-dialysis',      name: 'ฟอกเลือดด้วยเครื่องไตเทียม (HD)', codes: ['HD0001','HD0002','HD0003','HD0004','HD0005','4905'] },
+    { key: 'dm-remission',     name: 'DM REMISSION',                   codes: ['32401'] },
+    { key: 'opa-out-province', name: 'OP Anywhere ต่างจังหวัด',        codes: [], note: 'ไม่ใช้รหัส ADP — คัดจาก nhso_adp_type_id = 5 และต้องไม่ใช่ WALKIN' },
+    { key: 'opa-in-province',  name: 'OP Anywhere ในจังหวัด',          codes: [], note: 'ไม่ใช้รหัส ADP — คัดจาก nhso_adp_type_id = 5 และต้องไม่ใช่ WALKIN' },
+    { key: 'ca-cancer',        name: 'CA CANCER',                      codes: ['CANCER','55020','55021'], prefix: ['RTX'], note: 'มีรหัสขึ้นต้นด้วย RTX ด้วย' },
+    { key: 'palliative',       name: 'ประคับประคอง (Palliative care)',
+      codes: ['Cons01','Eva001','52321','PALOC','55811','55812','PALDS','30001'],
+      note: 'Cons01+Eva001 ต้องมีครบทั้งคู่ · 52321 เปลี่ยนเป็น PALOC · 55811/55812 เปลี่ยนเป็น PALDS · 30001 ต้องมี' }
+];
+
+// รวมรายชื่อกองทุนทั้งหมดพร้อมรหัส ADP ที่ใช้
+function fsFundAdpList() {
+    const out = [];
+    FS_ADP_EXTRA.forEach(x => out.push(Object.assign({ source: 'custom' }, x)));
+
+    Object.keys(FP_SUBS).forEach(k => {
+        const S = FP_SUBS[k];
+        const key = (k === 'all') ? 'fp-all' : k;
+        const codes = S.adp == null ? [] : (Array.isArray(S.adp) ? S.adp : [S.adp]);
+        out.push({ key, name: S.name, codes, source: 'fp',
+                   note: codes.length ? null : 'หัวข้อรวม ไม่กรองด้วย ADP' });
+    });
+
+    Object.keys(SIMPLE_FUNDS).forEach(k => {
+        const S = SIMPLE_FUNDS[k];
+        const codes = Array.isArray(S.adp) ? S.adp.slice() : [];
+        out.push({ key: k, name: S.name, codes, source: 'simple',
+                   note: codes.length ? null : 'ไม่ใช้รหัส ADP — คัดด้วยเงื่อนไขอื่น' });
+    });
+    return out;
+}
+
+app.post('/api/feeschedule-adp-check', async (req, res) => {
+    try {
+        const cfg = req.body;
+        const funds = fsFundAdpList();
+
+        // รวมรหัสทั้งหมดที่ต้องตรวจ ยิงครั้งเดียว
+        const all = [];
+        funds.forEach(f => f.codes.forEach(c => { if (all.indexOf(c) === -1) all.push(c); }));
+
+        const found = {};   // code -> { nondrug, nondrugActive, drug, drugActive }
+        if (all.length) {
+            const list = all.map(c => "'" + String(c).replace(/'/g, "''") + "'").join(',');
+            const nd = await fsRun(cfg, `SELECT nhso_adp_code AS code, COUNT(*) AS n,
+                       SUM(CASE WHEN istatus = 'Y' THEN 1 ELSE 0 END) AS act
+                FROM nondrugitems WHERE nhso_adp_code IN (${list}) GROUP BY nhso_adp_code`, []);
+            nd.forEach(r => {
+                const c = String(r.code).trim();
+                found[c] = found[c] || {};
+                found[c].nondrug = Number(r.n) || 0;
+                found[c].nondrugActive = Number(r.act) || 0;
+            });
+            // ยาบางกองทุนผูก ADP ไว้ที่ drugitems เช่นเมทาโดน HC07
+            try {
+                const dr = await fsRun(cfg, `SELECT nhso_adp_code AS code, COUNT(*) AS n,
+                           SUM(CASE WHEN istatus = 'Y' THEN 1 ELSE 0 END) AS act
+                    FROM drugitems WHERE nhso_adp_code IN (${list}) GROUP BY nhso_adp_code`, []);
+                dr.forEach(r => {
+                    const c = String(r.code).trim();
+                    found[c] = found[c] || {};
+                    found[c].drug = Number(r.n) || 0;
+                    found[c].drugActive = Number(r.act) || 0;
+                });
+            } catch (e) { /* ฐานข้อมูลบางรุ่นไม่มีคอลัมน์นี้ใน drugitems */ }
+        }
+
+        // รหัสแบบขึ้นต้น เช่น RTX ของกองทุน CA CANCER
+        const prefixHit = {};
+        for (const f of funds) {
+            for (const p of (f.prefix || [])) {
+                if (prefixHit[p] !== undefined) continue;
+                const r = await fsRun(cfg, `SELECT COUNT(*) AS n FROM nondrugitems
+                    WHERE nhso_adp_code LIKE '${String(p).replace(/'/g, "''")}%'`, []);
+                prefixHit[p] = Number(r[0] && (r[0].n !== undefined ? r[0].n : r[0].count)) || 0;
+            }
+        }
+
+        const data = funds.map(f => ({
+            key: f.key,
+            name: f.name,
+            note: f.note || null,
+            codes: f.codes.map(c => {
+                const g = found[c] || {};
+                const nd = g.nondrug || 0, dr = g.drug || 0;
+                const ndAct = g.nondrugActive || 0, drAct = g.drugActive || 0;
+                return {
+                    code: c,
+                    nondrug: nd,
+                    nondrugActive: ndAct,
+                    drug: dr,
+                    drugActive: drAct,
+                    ok: (nd + dr) > 0,
+                    // มีรายการแล้วแต่ถูกปิดใช้งานไว้ทั้งหมด
+                    inactive: (nd + dr) > 0 && (ndAct + drAct) === 0
+                };
+            }),
+            prefix: (f.prefix || []).map(p => ({ prefix: p, n: prefixHit[p] || 0, ok: (prefixHit[p] || 0) > 0 }))
+        }));
+
+        res.json({ success: true, data, count: data.length });
+    } catch (error) {
+        console.error('feeschedule-adp-check error:', error);
+        res.json({ success: false, error: error.message });
+    }
+});
+
 // ---- dropdown ห้องตรวจ ----
 app.post('/api/get-kskdepartment-list', async (req, res) => {
     try {
@@ -8970,6 +10980,8 @@ app.post('/api/get-feeschedule-er-quality', async (req, res) => {
             LEFT  JOIN visit_pttype vp ON vp.vn = ov.vn
             LEFT  JOIN pt_priority pp ON pp.id = ov.pt_priority
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
                 AND ov.main_dep IN (${depList})
                 AND ov.pttype IN (SELECT p2.pttype FROM pttype p2 WHERE p2.hipdata_code IN ('UCS','WEL'))
                 AND (
@@ -9117,8 +11129,8 @@ app.post('/api/get-feeschedule-opa-in-province', async (req, res) => {
                 pp.hos_guid                               AS "ความเร่งด่วน",
                 ${dxAgg}                                  AS "ICD10 ในวิสิต",
                 ${walkinItemAgg}                          AS "รายการ WALKIN (type 5)",
-                ${otherType5Agg}                          AS "Project code type 5 อื่น",
-                CASE WHEN EXISTS (${otherType5}) THEN 'ต้องตัดออก' ELSE 'ผ่าน' END AS "สถานะ",
+                ${otherType5Agg}                          AS "f_type5_codes",
+                CASE WHEN EXISTS (${otherType5}) THEN 'Y' ELSE 'N' END AS "f_type5",
                 ${adpAllAgg}                              AS "ADP code ทั้งหมดในวิสิต"
             FROM ovst ov
             INNER JOIN patient pt ON pt.hn = ov.hn
@@ -9126,6 +11138,8 @@ app.post('/api/get-feeschedule-opa-in-province', async (req, res) => {
             LEFT  JOIN visit_pttype vp ON vp.vn = ov.vn
             LEFT  JOIN pt_priority pp ON pp.id = ov.pt_priority
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
                 AND pt.nationality = '99'
                 ${pttypeCond}
                 -- hospmain หรือ hospsub อยู่ในจังหวัดเดียวกับ รพ. ที่รับบริการ
@@ -9148,9 +11162,31 @@ app.post('/api/get-feeschedule-opa-in-province', async (req, res) => {
             ORDER BY ov.vstdate, ov.vn
         `;
 
-        const rows = fsNormRows(await fsRun(cfg, sql, [dateFrom, dateTo]));
-        const needCut = rows.filter(r => r['สถานะ'] === 'ต้องตัดออก').length;
-        res.json({ success: true, data: rows, count: rows.length, needCut, cuttable: true });
+        const all = fsNormRows(await fsRun(cfg, sql, [dateFrom, dateTo]));
+        const Y5 = (v) => String(v === undefined || v === null ? 'N' : v).toUpperCase() === 'Y';
+
+        // ลำดับสุดท้าย — มี Project code ที่ ADP type = 5 นอกจาก WALKIN
+        // ให้ตัดวิสิตนั้นออกจากกองทุน (ไม่แตะฐานข้อมูล แค่ไม่นับเข้ากองทุน)
+        const dropped = all.filter(r => Y5(r['f_type5']));
+        const excludedCodes = [];
+        dropped.forEach(r => String(r['f_type5_codes'] || '').split(',').forEach(c => {
+            const t = c.trim();
+            if (t && excludedCodes.indexOf(t) === -1) excludedCodes.push(t);
+        }));
+
+        const rows = all.filter(r => !Y5(r['f_type5'])).map(r => {
+            const o = Object.assign({}, r);
+            delete o['f_type5'];
+            delete o['f_type5_codes'];
+            return o;
+        });
+
+        res.json({
+            success: true, data: rows, count: rows.length,
+            needCut: 0, cuttable: false,
+            excluded: dropped.length,
+            excludedCodes: excludedCodes.slice(0, 20)
+        });
     } catch (error) {
         console.error('feeschedule-opa-in-province error:', error);
         res.json({ success: false, error: error.message });
@@ -9251,14 +11287,16 @@ app.post('/api/get-feeschedule-opa-out-province', async (req, res) => {
                 ${ourChw}                                 AS "จังหวัด รพ. เรา",
                 ${dxAgg}                                  AS "ICD10 ในวิสิต",
                 ${walkinItemAgg}                          AS "รายการ WALKIN (type 5)",
-                ${otherType5Agg}                          AS "Project code type 5 อื่น",
-                CASE WHEN EXISTS (${otherType5}) THEN 'ต้องตัดออก' ELSE 'ผ่าน' END AS "สถานะ",
+                ${otherType5Agg}                          AS "f_type5_codes",
+                CASE WHEN EXISTS (${otherType5}) THEN 'Y' ELSE 'N' END AS "f_type5",
                 ${adpAllAgg}                              AS "ADP code ทั้งหมดในวิสิต"
             FROM ovst ov
             INNER JOIN patient pt ON pt.hn = ov.hn
             LEFT  JOIN pttype ptt ON ptt.pttype = ov.pttype
             LEFT  JOIN visit_pttype vp ON vp.vn = ov.vn
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
                 AND pt.nationality = '99'
                 AND ov.pttype IN (SELECT p2.pttype FROM pttype p2 WHERE p2.hipdata_code IN ('UCS','WEL'))
                 -- ต้องมีข้อมูลสิทธิของ visit ก่อน
@@ -9278,9 +11316,31 @@ app.post('/api/get-feeschedule-opa-out-province', async (req, res) => {
             ORDER BY ov.vstdate, ov.vn
         `;
 
-        const rows = fsNormRows(await fsRun(cfg, sql, [dateFrom, dateTo]));
-        const needCut = rows.filter(r => r['สถานะ'] === 'ต้องตัดออก').length;
-        res.json({ success: true, data: rows, count: rows.length, needCut, cuttable: true });
+        const all = fsNormRows(await fsRun(cfg, sql, [dateFrom, dateTo]));
+        const Y5 = (v) => String(v === undefined || v === null ? 'N' : v).toUpperCase() === 'Y';
+
+        // ลำดับสุดท้าย — มี Project code ที่ ADP type = 5 นอกจาก WALKIN
+        // ให้ตัดวิสิตนั้นออกจากกองทุน (ไม่แตะฐานข้อมูล แค่ไม่นับเข้ากองทุน)
+        const dropped = all.filter(r => Y5(r['f_type5']));
+        const excludedCodes = [];
+        dropped.forEach(r => String(r['f_type5_codes'] || '').split(',').forEach(c => {
+            const t = c.trim();
+            if (t && excludedCodes.indexOf(t) === -1) excludedCodes.push(t);
+        }));
+
+        const rows = all.filter(r => !Y5(r['f_type5'])).map(r => {
+            const o = Object.assign({}, r);
+            delete o['f_type5'];
+            delete o['f_type5_codes'];
+            return o;
+        });
+
+        res.json({
+            success: true, data: rows, count: rows.length,
+            needCut: 0, cuttable: false,
+            excluded: dropped.length,
+            excludedCodes: excludedCodes.slice(0, 20)
+        });
     } catch (error) {
         console.error('feeschedule-opa-out-province error:', error);
         res.json({ success: false, error: error.message });
@@ -9295,19 +11355,15 @@ app.post('/api/get-feeschedule-opa-out-province', async (req, res) => {
 //   ลำดับที่ 1  ต้องมีค่าใช้จ่าย ADP Code = 32401
 //   ลำดับที่ 2  ต้องมีวินิจฉัย ICD10 ในช่วง E110 - E119 (อันใดอันหนึ่ง)
 //   ลำดับที่ 3  สิทธิ pttype.hipdata_code IN ('UCS','WEL')
-//   ลำดับที่ 4  ต้องมีผล LAB ของ Item Lab ที่ผูกกับ ADP 32401 ออกในแฟ้ม LABFU
-//               - LABRESULT = lab_order.lab_order_result ต้องมีค่า
-//               - LABTEST   = sys_lab_link.sys_lab_code_id ต้องเท่ากับ '05'
-//               เส้นทาง: lab_head -> lab_order -> lab_items -> nondrugitems (icode)
-//                        และ lab_items -> sys_lab_link (lab_items_code)
 //
 // ลำดับ 1-3 เป็นเงื่อนไขคัดกรอง ไม่เข้าเงื่อนไขจะไม่ถูกดึงมา
-// ลำดับ 4 เป็นผลตรวจ ดึงมาแสดงทั้งหมดแล้วติดธงว่าไม่ผ่านเพราะอะไร
-//   (ไม่มี Item Lab / LABRESULT ว่าง / LABTEST ไม่ใช่ 05)
-// Tools ไม่แก้ให้ เพราะผล LAB ต้องมาจากห้องแล็บจริง
+// วิสิตที่เข้าเงื่อนไขครบถือว่าสมบูรณ์ ไม่มีผลตรวจเพิ่มเติม
+//
+// หมายเหตุ: เดิมมีลำดับที่ 4 ตรวจผล LAB (LABRESULT ต้องมีค่า และ LABTEST = 05)
+//           ตัดออกตามที่ผู้ใช้แจ้งเมื่อ 3 พ.ย. 2569
+//           คอลัมน์ข้อมูล LAB ยังแสดงไว้ให้ดูประกอบ แต่ไม่ได้ใช้ตัดสินสถานะแล้ว
 // ============================================================================
 const DM_ADP     = '32401';
-const DM_LABTEST = '05';
 
 app.post('/api/get-feeschedule-dm-remission', async (req, res) => {
     try {
@@ -9316,31 +11372,10 @@ app.post('/api/get-feeschedule-dm-remission', async (req, res) => {
         const isPg = cfg.type === 'postgresql';
         const ph = (n) => isPg ? `$${n}` : '?';
         const yn = (expr) => `CASE WHEN ${expr} THEN 'Y' ELSE 'N' END`;
-        const asText = isPg ? 'TEXT' : 'CHAR';
 
         // E110 - E119 : รองรับกรณีรหัสยาวกว่า 4 ตัวด้วย
         const dmIcd = `(LEFT(dm.icd10,3) = 'E11' AND SUBSTRING(dm.icd10,4,1) BETWEEN '0' AND '9')`;
 
-        // ลำดับที่ 4 แยกเป็น 3 ขั้น จะได้บอกได้ว่าติดตรงไหน
-        //   labItem   : วิสิตนี้มี lab order ของ Item ที่ผูกกับ ADP 32401 ไหม
-        //   labResult : lab order นั้นมี LABRESULT หรือยัง
-        //   labTest   : Item นั้นผูก sys_lab_link ที่ LABTEST = 05 ไหม
-        const labBase = `
-                    FROM lab_head lh
-                    JOIN lab_order lo2  ON lo2.lab_order_number = lh.lab_order_number
-                    JOIN lab_items li2  ON li2.lab_items_code = lo2.lab_items_code
-                    JOIN nondrugitems nl ON nl.icode = li2.icode AND nl.nhso_adp_code = '${DM_ADP}'
-                    WHERE lh.vn = ov.vn`;
-        const hasResult = `lo2.lab_order_result IS NOT NULL AND lo2.lab_order_result <> ''`;
-        const testMatch = `EXISTS (
-                        SELECT 1 FROM sys_lab_link sl2
-                        WHERE sl2.lab_items_code = li2.lab_items_code
-                          AND CAST(sl2.sys_lab_code_id AS ${asText}) IN ('${DM_LABTEST}','5')
-                    )`;
-
-        const labItem   = `EXISTS (SELECT 1 ${labBase})`;
-        const labResult = `EXISTS (SELECT 1 ${labBase} AND ${hasResult})`;
-        const labFull   = `EXISTS (SELECT 1 ${labBase} AND ${hasResult} AND ${testMatch})`;
 
         const dxAgg = fsAgg(isPg, 'd2.icd10', `FROM ovstdiag d2 WHERE d2.vn = ov.vn AND LEFT(d2.icd10,3) = 'E11'`);
         const adpItemAgg = fsAgg(isPg, 'n3.name', `FROM opitemrece o3 JOIN nondrugitems n3 ON n3.icode = o3.icode WHERE o3.vn = ov.vn AND n3.nhso_adp_code = '${DM_ADP}'`);
@@ -9376,9 +11411,6 @@ app.post('/api/get-feeschedule-dm-remission', async (req, res) => {
                 ov.pttype                                 AS "รหัสสิทธิ",
                 ptt.name                                  AS "ชื่อสิทธิ",
                 ptt.hipdata_code                          AS "hipdata_code",
-                ${yn(labItem)}                            AS "f_lab_item",
-                ${yn(labResult)}                          AS "f_lab_result",
-                ${yn(labFull)}                            AS "f_lab_full",
                 ${dxAgg}                                  AS "ICD10 E11x ที่พบ",
                 ${adpItemAgg}                             AS "รายการ ADP ${DM_ADP}",
                 ${labNameAgg}                             AS "Item Lab ที่ผูกกับ ADP ${DM_ADP}",
@@ -9389,6 +11421,8 @@ app.post('/api/get-feeschedule-dm-remission', async (req, res) => {
             INNER JOIN patient pt ON pt.hn = ov.hn
             LEFT  JOIN pttype ptt ON ptt.pttype = ov.pttype
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
                 -- ลำดับที่ 1 ต้องมีค่าใช้จ่าย ADP 32401
                 AND EXISTS (
                     SELECT 1 FROM opitemrece o
@@ -9408,14 +11442,9 @@ app.post('/api/get-feeschedule-dm-remission', async (req, res) => {
         const Y = (v) => String(v === undefined || v === null ? 'N' : v).toUpperCase() === 'Y';
 
         const rows = raw.map(r => {
-            // ลำดับที่ 4 — ไล่จากหยาบไปละเอียด บอกสาเหตุแรกที่ทำให้ไม่ผ่าน
-            const ok = Y(r.f_lab_full);
-            let problem = '-';
-            if (!ok) {
-                if (!Y(r.f_lab_item))        problem = 'ไม่พบ Item Lab ที่ผูกกับ ADP ' + DM_ADP + ' ในวิสิตนี้';
-                else if (!Y(r.f_lab_result)) problem = 'มี Item Lab แต่ LABRESULT ยังว่าง (ผลยังไม่ออก)';
-                else                         problem = 'มีผล LAB แล้ว แต่ LABTEST ไม่ใช่ ' + DM_LABTEST;
-            }
+            // ตัดเงื่อนไขผล LAB ออกแล้ว วิสิตที่ผ่านลำดับ 1-3 ถือว่าสมบูรณ์ทั้งหมด
+            const ok = true;
+            const problem = '-';
 
             const o = {
                 'วันที่รับบริการ': r['วันที่รับบริการ'],
@@ -9429,8 +11458,7 @@ app.post('/api/get-feeschedule-dm-remission', async (req, res) => {
                 'ชื่อสิทธิ': r['ชื่อสิทธิ'],
                 'hipdata_code': r['hipdata_code']
             };
-            o['ผล LAB ตามเงื่อนไข'] = ok ? 'ผ่าน' : 'ไม่ผ่าน';
-            o['_bad'] = ok ? [] : ['ผล LAB ตามเงื่อนไข', 'LABTEST (sys_lab_code_id)', 'LABRESULT'];
+            o['_bad'] = [];
             o['ICD10 E11x ที่พบ'] = r['ICD10 E11x ที่พบ'];
             o['รายการ ADP ' + DM_ADP] = r['รายการ ADP ' + DM_ADP];
             o['Item Lab ที่ผูกกับ ADP ' + DM_ADP] = r['Item Lab ที่ผูกกับ ADP ' + DM_ADP];
@@ -9459,6 +11487,7 @@ app.post('/api/get-feeschedule-dm-remission', async (req, res) => {
 //   ลำดับ 3  ต้องอยู่ในช่วงอายุที่กำหนด (คิด ณ วันรับบริการ)
 //   ลำดับ 4  สิทธิ UC / ข้าราชการ / ประกันสังคม (UCS, WEL, OFC, SSS)
 //   ลำดับ 5 เป็นต้นไป  ตรวจวินิจฉัย / ICD9 / ICD10TM ตามที่กองทุนนั้นกำหนด
+//                     เงื่อนไขที่ใส่ whenAdp ไว้ จะตรวจเฉพาะวิสิตที่มี ADP นั้นจริง
 //   ลำดับสุดท้าย  ต้องไม่มี ADP WALKIN / ER-EXT
 //
 // ลำดับ 1-4 เป็นเงื่อนไขคัดกรอง ไม่เข้าเงื่อนไขจะไม่ถูกดึงมา
@@ -9483,6 +11512,20 @@ function fsNumRange(from, to) {
     const out = [];
     for (let i = from; i <= to; i++) out.push(String(i));
     return out;
+}
+
+// กลุ่มโรคเรื้อรัง NCDs ที่กองทุน Telemedicine และ Out Lab ใช้คัดคนไข้
+//   เบาหวาน E110-E149 · ความดัน I10/I100-I159 · หลอดเลือดสมอง I600-I698
+//   หอบหืด J430-J439 · ถุงลมโป่งพอง J440-J449
+const NCD_DX_CODES = []
+    .concat(fsNumRange(110, 149).map(n => 'E' + n))
+    .concat(['I10'], fsNumRange(100, 159).map(n => 'I' + n))
+    .concat(fsNumRange(600, 698).map(n => 'I' + n))
+    .concat(fsNumRange(430, 449).map(n => 'J' + n));
+
+// ต้องมีวินิจฉัยในกลุ่ม NCDs อย่างน้อยหนึ่งตัว
+function ncdDxWhere(q) {
+    return `EXISTS (SELECT 1 FROM ovstdiag dn WHERE dn.vn = ov.vn AND dn.icd10 IN (${q(NCD_DX_CODES)}))`;
 }
 
 const SIMPLE_FUNDS = {
@@ -9585,6 +11628,82 @@ const SIMPLE_FUNDS = {
         ]
     },
 
+    // ---- กองทุนยาสมุนไพร ----
+    // เอกสารกำหนดแค่ 2 ข้อ: สิทธิ UCS/WEL และมียาที่ sks_product_category_id IN (3,4)
+    // ไม่ได้กำหนดสัญชาติ จึงปิดเงื่อนไขคนไทยไว้
+    'herbal-drug': {
+        name: 'ยาสมุนไพร',
+        adp: [], pttype: ['UCS', 'WEL'], ageMin: null, ageMax: null,
+        requireThai: false,
+        adpWhere: `EXISTS (
+                    SELECT 1 FROM opitemrece oh JOIN drugitems dh ON dh.icode = oh.icode
+                    WHERE oh.vn = ov.vn AND CAST(dh.sks_product_category_id AS CHAR(10)) IN ('3','4'))`,
+        itemFrom: `FROM opitemrece o3 JOIN drugitems n3 ON n3.icode = o3.icode
+                   WHERE o3.vn = ov.vn AND CAST(n3.sks_product_category_id AS CHAR(10)) IN ('3','4')`,
+        checks: []
+    },
+
+    // ---- กองทุนค่าสารเมทาโดน (Methadone) ----
+    // ลำดับ 1-3 เป็นเงื่อนไขคัดกรอง (คนไทย · สิทธิ UCS/WEL · มียา HC07)
+    // ลำดับ 4 เป็นประโยคเชื่อม ไม่ใช่เงื่อนไขของตัวเอง
+    // ลำดับ 5-6 ผลตรวจที่ Tools เติมให้ได้ · ลำดับ 7 ผลรวมจำนวนยา · ลำดับ 8 รหัสที่ห้ามมี
+    //
+    // ลำดับ 3 รหัส HC07 ผูกไว้ที่ตารางยา (drugitems.nhso_adp_code) ไม่ใช่ nondrugitems
+    // จึงต้องใส่ adpWhere / itemFrom มาเอง ไม่ใช้วิธีคัดด้วย ADP ตามปริยาย
+    'methadone': {
+        name: 'ค่าสารเมทาโดน (Methadone)',
+        // adp คงไว้ให้เมนูตรวจสอบ ADP รู้ว่ากองทุนนี้ใช้รหัสอะไร
+        adp: ['HC07'], pttype: ['UCS', 'WEL'], ageMin: null, ageMax: null,
+        adpWhere: `EXISTS (SELECT 1 FROM opitemrece om2 JOIN drugitems dm2 ON dm2.icode = om2.icode
+                    WHERE om2.vn = ov.vn AND dm2.nhso_adp_code = 'HC07')`,
+        itemFrom: `FROM opitemrece o3 JOIN drugitems n3 ON n3.icode = o3.icode
+                   WHERE o3.vn = ov.vn AND n3.nhso_adp_code = 'HC07'`,
+        // ลำดับที่ 7 — รวม qty ของยา HC07 ต่อ HN ตามช่วงวันที่ที่เลือก
+        sumQty: { table: 'drugitems', codes: ['HC07'], label: 'ยา HC07' },
+        // ลำดับที่ 8 — รหัสที่ห้ามมีของกองทุนนี้ มี SPECC เพิ่มจากค่ากลาง
+        badAdp: ['WALKIN', 'ER-EXT', 'SPECC'],
+        checks: [
+            { kind: 'icd10', codes: ['F112'], label: 'วินิจฉัย F112' },
+            { kind: 'icd9', codes: ['9425'], label: 'ICD9 9425' }
+        ]
+    },
+
+    // ---- กองทุนบริการแพทย์ทางไกล (Telemedicine) ----
+    // ลำดับ 4 คัดเฉพาะคนไข้กลุ่ม NCDs เป็นเงื่อนไขคัดกรอง ไม่ใช่ผลตรวจ
+    'telemedicine': {
+        name: 'บริการแพทย์ทางไกล (Telemedicine)',
+        adp: ['TELMED'], pttype: ['UCS', 'WEL'], ageMin: null, ageMax: null,
+        dxWhere: '__NCD__',
+        checks: []
+    },
+
+    // ---- กองทุนยา Clopidogrel ----
+    // คัดจากยาที่ผูกชื่อพ้อง CLOPIDOGREL-HC07 ไว้ในตาราง drugitems_synonym
+    'clopidogrel': {
+        name: 'ยา Clopidogrel',
+        adp: [], pttype: ['UCS', 'WEL'], ageMin: null, ageMax: null,
+        adpWhere: `EXISTS (
+                    SELECT 1 FROM opitemrece oc2
+                    JOIN drugitems dc2 ON dc2.icode = oc2.icode
+                    JOIN drugitems_synonym sy ON sy.icode = dc2.icode
+                    WHERE oc2.vn = ov.vn AND sy.synonym_name = 'CLOPIDOGREL-HC07')`,
+        itemFrom: `FROM opitemrece o3 JOIN drugitems n3 ON n3.icode = o3.icode
+                   JOIN drugitems_synonym sy3 ON sy3.icode = n3.icode
+                   WHERE o3.vn = ov.vn AND sy3.synonym_name = 'CLOPIDOGREL-HC07'`,
+        checks: []
+    },
+
+    // ---- กองทุนบริการเก็บสิ่งส่งตรวจ (Out Lab) ----
+    // ลำดับ 4 ต้องอยู่กลุ่ม NCDs (คัดกรอง) และต้องมี Z017 เป็นวินิจฉัยร่วม (ตรวจ แก้ไขได้)
+    'out-lab': {
+        name: 'บริการเก็บสิ่งส่งตรวจ (Out Lab)',
+        adp: ['SPECC'], pttype: ['UCS', 'WEL'], ageMin: null, ageMax: null,
+        dxWhere: '__NCD__',
+        checks: [
+            { kind: 'icd10', codes: ['Z017'], label: 'วินิจฉัยร่วม Z017' }
+        ]
+    },
+
     'acupuncture-stroke': {
         name: 'ฝังเข็มร่วมกับกระตุ้นไฟฟ้า (โรคหลอดเลือดสมอง)',
         adp: ['58001'], pttype: ['UCS', 'WEL'], ageMin: null, ageMax: null,
@@ -9600,6 +11719,62 @@ const SIMPLE_FUNDS = {
             { kind: 'er_icd10tm', fixable: false,
               codes: ['9991801', '9991810', '9991811', '9021801', '9031801'],
               label: 'ICD10TM 9991801/9991810/9991811/9021801/9031801' }
+        ]
+    },
+
+    // ---- กลุ่มอนามัยแม่และเด็ก + คัดกรอง สิทธิ UC / ข้าราชการ / ประกันสังคม ----
+    'anc-visit': {
+        name: 'ฝากครรภ์ (ANC)',
+        adp: ['30010', '30011', '30012', '30013'],
+        adpLabel: '30010/30011/30012/30013',
+        sex: '2', ageMin: null, ageMax: null,
+        // ห้ามมี 30012 กับ 30013 คู่กันในวิสิตเดียว ให้มีได้อย่างใดอย่างหนึ่ง
+        // พบแล้วไม่ตัดทิ้งจากกองทุน แต่ติดธงไว้ให้เลือกลบตัวที่ไม่ต้องการ
+        mutexAdp: { codes: ['30012', '30013'], label: 'ADP 30012 กับ 30013 ในวิสิตเดียวกัน' },
+        checks: [
+            { kind: 'icd10', codes: ['Z340', 'Z348'].concat(fsCodeRange('Z35', 0, 9)), pick: true,
+              label: 'วินิจฉัย Z340/Z348/Z350-Z359 (อันใดอันหนึ่ง)' }
+        ]
+    },
+    'pregnancy-test': {
+        name: 'ทดสอบการตั้งครรภ์',
+        adp: ['30014'],
+        sex: '2', ageMin: null, ageMax: null,
+        // เบิกได้ไม่เกิน 4 ครั้งต่อปีปฏิทิน นับจากจำนวนวิสิตของ HN เดียวกันที่มี ADP นี้
+        limit: { max: 4, years: 1 },
+        checks: [
+            { kind: 'icd10', codes: ['Z320', 'Z321'], pick: true,
+              label: 'วินิจฉัย Z320/Z321 (อันใดอันหนึ่ง)' }
+        ]
+    },
+    'fit-test': {
+        name: 'คัดกรองมะเร็งลำไส้ใหญ่และลำไส้ตรง (Fit test)',
+        adp: ['90005'], ageMin: 50, ageMax: 70,
+        checks: [
+            { kind: 'icd10', codes: ['Z121'], label: 'วินิจฉัย Z121' }
+        ]
+    },
+    'pnc': {
+        name: 'การตรวจหลังคลอด (PNC)',
+        adp: ['30015', '30016'],
+        sex: '2', ageMin: null, ageMax: null,
+        checks: [
+            { kind: 'icd10', codes: ['Z392', 'Z391'], pick: true,
+              label: 'วินิจฉัย Z392/Z391 (อันใดอันหนึ่ง)' }
+        ]
+    },
+    'unsafe-abortion': {
+        name: 'ป้องกันการยุติการตั้งครรภ์ที่ไม่ปลอดภัย',
+        // ลำดับที่ 1 รับได้ 4 รหัส มีอย่างใดอย่างหนึ่งหรือมากกว่าหนึ่งก็เข้ากองทุน
+        adp: ['OB022', 'AB001', 'AB002', 'AB003'],
+        adpLabel: 'OB022/AB001/AB002/AB003',
+        ageMin: null, ageMax: null,
+        checks: [
+            { kind: 'icd10', codes: fsCodeRange('O04', 0, 9), pick: true,
+              label: 'วินิจฉัย O040-O049 (อันใดอันหนึ่ง)' },
+            // ตรวจเฉพาะวิสิตที่มี AB003 เท่านั้น วิสิตที่มีแต่ OB022 ไม่ต้องมี ICD9 นี้
+            { kind: 'icd9', codes: ['6951'], whenAdp: ['AB003'],
+              label: 'ICD9 6951 (เฉพาะที่มี ADP AB003)' }
         ]
     },
 
@@ -9704,19 +11879,63 @@ app.post('/api/get-feeschedule-simple', async (req, res) => {
                             WHERE ot.vn = ov.vn AND dt.${TM_COL} IN (${q(c.codes)}))`;
         };
 
+        // ADP ที่ห้ามมีในวิสิต — กองทุนไหนมีรายการของตัวเองให้ใส่ badAdp มา
+        // (เมทาโดนมี SPECC เพิ่ม แต่กองทุน Out Lab ใช้ SPECC เป็นรหัสของตัวเอง จึงห้ามใส่ไว้ที่ค่ากลาง)
+        const BAD = S.badAdp || SIMPLE_BAD_ADP;
+
         const hasBad = `EXISTS (
                     SELECT 1 FROM opitemrece ob JOIN nondrugitems nb ON nb.icode = ob.icode
-                    WHERE ob.vn = ov.vn AND nb.nhso_adp_code IN (${q(SIMPLE_BAD_ADP)}))`;
+                    WHERE ob.vn = ov.vn AND nb.nhso_adp_code IN (${q(BAD)}))`;
 
-        const flagCols = S.checks.map((c, i) => `                ${yn(checkExpr(c))} AS "f_c${i}",`).join('\n');
+        // รหัส ADP ที่ห้ามมีคู่กันในวิสิตเดียว (กองทุน ANC — 30012 กับ 30013)
+        // ติดธงเฉพาะวิสิตที่มีครบทุกตัวในกลุ่ม มีตัวเดียวถือว่าถูกต้อง
+        const MX = S.mutexAdp || null;
+        const hasAllMx = MX ? MX.codes.map(c => `EXISTS (
+                    SELECT 1 FROM opitemrece om JOIN nondrugitems nm ON nm.icode = om.icode
+                    WHERE om.vn = ov.vn AND nm.nhso_adp_code = '${c}')`).join(' AND ') : null;
+
+        // ผลรวมจำนวน (qty) ของรายการที่กองทุนสนใจ — ต่อวิสิต และต่อ HN ตามช่วงวันที่ที่เลือก
+        // ช่วงวันที่ฝังเป็นค่าคงที่ในคำสั่ง (ตรวจรูปแบบก่อนฝัง) เพราะ MySQL นับ ? ตามลำดับที่เขียน
+        // ถ้าใส่ ? เพิ่มในส่วน SELECT พารามิเตอร์ของ WHERE จะเลื่อนตามไปด้วย
+        const SQ = S.sumQty || null;
+        const dlit = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? `'${v}'` : 'NULL';
+        let sqVisitExpr = null, sqHnExpr = null, sqVisitLabel = null, sqHnLabel = null;
+        if (SQ) {
+            const sqBase = `FROM opitemrece oq JOIN ${SQ.table} dq ON dq.icode = oq.icode
+                            WHERE dq.nhso_adp_code IN (${q(SQ.codes)})`;
+            sqVisitExpr  = `(SELECT COALESCE(SUM(oq.qty), 0) ${sqBase} AND oq.vn = ov.vn)`;
+            // ยอดรวมต่อ HN นับจาก "วิสิตที่อยู่ในตารางนี้" คือยึดวันที่ของ ovst ไม่ใช่วันที่ของบรรทัดค่าใช้จ่าย
+            // (บางรายการลงวันที่ต่างจากวันที่มารับบริการ ถ้ายึดวันที่ของค่าใช้จ่าย ยอดรวมจะน้อยกว่ายอดในวิสิตได้)
+            sqHnExpr     = `(SELECT COALESCE(SUM(oq.qty), 0) ${sqBase}
+                             AND EXISTS (SELECT 1 FROM ovst ov2
+                                          WHERE ov2.vn = oq.vn AND ov2.hn = ov.hn
+                                            AND ov2.vstdate BETWEEN ${dlit(dateFrom)} AND ${dlit(dateTo)}
+                                            AND COALESCE(ov2.an, '') IN ('', '0')))`;
+            sqVisitLabel = 'จำนวน ' + SQ.label + ' ในวิสิตนี้';
+            sqHnLabel    = 'จำนวน ' + SQ.label + ' รวมต่อ HN (ตามช่วงวันที่ที่เลือก)';
+        }
+
+        // เงื่อนไขที่ใส่ whenAdp ไว้ ต้องรู้ด้วยว่าวิสิตนี้มี ADP นั้นไหม
+        // ไม่มี = ไม่ใช่บริการกลุ่มนั้น จึงไม่ต้องตรวจและไม่ติดธง
+        const whenExpr = (c) => `EXISTS (
+                    SELECT 1 FROM opitemrece ow JOIN nondrugitems nw ON nw.icode = ow.icode
+                    WHERE ow.vn = ov.vn AND nw.nhso_adp_code IN (${q(c.whenAdp)}))`;
+
+        const flagCols = S.checks.map((c, i) =>
+            `                ${yn(checkExpr(c))} AS "f_c${i}",` +
+            (c.whenAdp ? `\n                ${yn(whenExpr(c))} AS "f_w${i}",` : '')
+        ).join('\n');
 
         const dxAgg   = fsAgg(isPg, 'd2.icd10', `FROM ovstdiag d2 WHERE d2.vn = ov.vn`);
         const icd9Agg = fsAgg(isPg, 'dop.icd9', `FROM doctor_operation dop WHERE dop.vn = ov.vn AND dop.icd9 IS NOT NULL AND dop.icd9 <> ''`);
         // กองทุนที่คัดกรองด้วยคุณสมบัติเวชภัณฑ์ ให้แสดงชื่อรายการที่เข้าเงื่อนไขแทนรายการตาม ADP
         const adpItemAgg = propItemFrom
             ? fsAgg(isPg, 'n3.name', propItemFrom)
-            : fsAgg(isPg, 'n3.name', `FROM opitemrece o3 JOIN nondrugitems n3 ON n3.icode = o3.icode WHERE o3.vn = ov.vn AND n3.nhso_adp_code IN (${q(S.adp)})`);
-        const badAdpAgg  = fsAgg(isPg, 'nx.nhso_adp_code', `FROM opitemrece ox JOIN nondrugitems nx ON nx.icode = ox.icode WHERE ox.vn = ov.vn AND nx.nhso_adp_code IN (${q(SIMPLE_BAD_ADP)})`);
+            // กองทุนที่ไม่ได้คัดด้วย ADP ให้บอกมาว่าจะเอาชื่อรายการจากไหน
+            : S.itemFrom
+                ? fsAgg(isPg, S.itemCol || 'n3.name', S.itemFrom)
+                : fsAgg(isPg, 'n3.name', `FROM opitemrece o3 JOIN nondrugitems n3 ON n3.icode = o3.icode WHERE o3.vn = ov.vn AND n3.nhso_adp_code IN (${q(S.adp)})`);
+        const badAdpAgg  = fsAgg(isPg, 'nx.nhso_adp_code', `FROM opitemrece ox JOIN nondrugitems nx ON nx.icode = ox.icode WHERE ox.vn = ov.vn AND nx.nhso_adp_code IN (${q(BAD)})`);
         const adpAllAgg  = fsAgg(isPg, 'n4.nhso_adp_code', `FROM opitemrece o4 JOIN nondrugitems n4 ON n4.icode = o4.icode WHERE o4.vn = ov.vn AND n4.nhso_adp_code IS NOT NULL AND n4.nhso_adp_code <> ''`);
         // ค่า ICD10TM ของค่าใช้จ่ายจริง เอามาแสดงให้เห็นว่าตั้งไว้เป็นอะไร
         const erTmAgg = ER_TM_COL ? fsAgg(isPg, `ec2.${ER_TM_COL}`, `
@@ -9728,6 +11947,24 @@ app.post('/api/get-feeschedule-simple', async (req, res) => {
         const tmAgg = TM_COL ? fsAgg(isPg, `dt2.${TM_COL}`,
             `FROM opitemrece ot2 JOIN dttm dt2 ON dt2.icode = ot2.icode
              WHERE ot2.vn = ov.vn AND dt2.${TM_COL} IS NOT NULL AND dt2.${TM_COL} <> ''`) : null;
+
+        // เพดานจำนวนครั้ง เช่น ทดสอบการตั้งครรภ์เบิกได้ไม่เกิน 4 ครั้งต่อปีปฏิทิน
+        // นับจำนวนวิสิตของ HN เดียวกันที่มี ADP ของกองทุนนี้ในช่วงเวลาที่กำหนด
+        let usedExpr = '0', usedLabel = null, limitText = null, overExpr = '1=0';
+        if (S.limit) {
+            const periodCond = S.limit.years === 1
+                ? (isPg ? `EXTRACT(YEAR FROM oc.vstdate) = EXTRACT(YEAR FROM ov.vstdate)`
+                        : `YEAR(oc.vstdate) = YEAR(ov.vstdate)`)
+                : (isPg ? `oc.vstdate BETWEEN (ov.vstdate - INTERVAL '${S.limit.years} years') AND ov.vstdate`
+                        : `oc.vstdate BETWEEN DATE_SUB(ov.vstdate, INTERVAL ${S.limit.years} YEAR) AND ov.vstdate`);
+            const periodLabel = S.limit.years === 1 ? 'ในปีปฏิทินเดียวกัน' : `ย้อนหลัง ${S.limit.years} ปี`;
+            usedExpr = `(SELECT COUNT(DISTINCT oc.vn)
+                           FROM opitemrece oc JOIN nondrugitems nc ON nc.icode = oc.icode
+                           WHERE oc.hn = ov.hn AND nc.nhso_adp_code IN (${q(S.adp)}) AND ${periodCond})`;
+            usedLabel = `จำนวนครั้งสะสม ${periodLabel}`;
+            limitText = `ไม่เกิน ${S.limit.max} ครั้ง ${periodLabel}`;
+            overExpr = `${usedExpr} > ${S.limit.max}`;
+        }
 
         // ช่วงอายุ — ไม่ระบุขอบบนก็เช็คแค่ขั้นต่ำ ไม่ระบุทั้งคู่คือกองทุนที่ไม่จำกัดอายุ
         const noMin = (S.ageMin === null || S.ageMin === undefined);
@@ -9742,8 +11979,9 @@ app.post('/api/get-feeschedule-simple', async (req, res) => {
 
         // ป้ายชื่อคอลัมน์ ADP — รหัสที่เป็นช่วงยาว ๆ ย่อเป็น ตัวแรก-ตัวสุดท้าย ไม่งั้นหัวตารางยาวเกิน
         const itemHead = !S.adp.length ? 'รายการ' : 'รายการ ADP';
+        // รหัสเกิน 3 ตัวจะย่อเป็น ตัวแรก-ตัวสุดท้าย เว้นแต่กองทุนระบุ adpLabel มาเอง
         const adpLabel = !S.adp.length ? (S.adpLabel || 'ที่เข้าเงื่อนไข')
-            : S.adp.length > 3 ? (S.adp[0] + '-' + S.adp[S.adp.length - 1]) : S.adp.join('/');
+            : (S.adpLabel || (S.adp.length > 3 ? (S.adp[0] + '-' + S.adp[S.adp.length - 1]) : S.adp.join('/')));
 
         const sql = `
             SELECT DISTINCT
@@ -9762,6 +12000,9 @@ app.post('/api/get-feeschedule-simple', async (req, res) => {
                 ptt.hipdata_code                          AS "hipdata_code",
 ${flagCols}
                 ${yn(hasBad)}                             AS "f_bad",
+                ${MX ? yn(hasAllMx) + ' AS "f_mx",' : ''}
+                ${SQ ? sqVisitExpr + ' AS "f_sqv", ' + sqHnExpr + ' AS "f_sqh",' : ''}
+                ${usedLabel ? usedExpr + ' AS "f_used", ' + yn(overExpr) + ' AS "f_over",' : ''}
                 ${dxAgg}                                  AS "ICD10 ในวิสิต",
                 ${icd9Agg}                                AS "ICD9 ในวิสิต",
                 ${tmAgg ? tmAgg + '                       AS "ICD10TM ในวิสิต",' : ''}
@@ -9773,6 +12014,8 @@ ${flagCols}
             INNER JOIN patient pt ON pt.hn = ov.hn
             LEFT  JOIN pttype ptt ON ptt.pttype = ov.pttype
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
                 -- เงื่อนไขค่าใช้จ่าย: ปกติดูจาก ADP code
                 -- กองทุนที่คัดกรองด้วยวิธีอื่นให้ใส่ adpWhere มาแทน (เช่น Instrument)
                 AND ${propWhere || S.adpWhere || `EXISTS (
@@ -9780,8 +12023,12 @@ ${flagCols}
                     JOIN nondrugitems n ON n.icode = o.icode
                     WHERE o.vn = ov.vn AND n.nhso_adp_code IN (${q(S.adp)})
                 )`}
-                -- ลำดับที่ 2 คนไทยเท่านั้น
-                AND pt.nationality = '99'
+                -- คนไทยเท่านั้น (กองทุนที่เอกสารไม่ได้กำหนดสัญชาติ ให้ใส่ requireThai: false)
+                AND ${S.requireThai === false ? '1=1' : "pt.nationality = '99'"}
+                -- คัดกรองด้วยวินิจฉัย เช่น กลุ่ม NCDs (ไม่ระบุ = ไม่กรอง)
+                AND ${S.dxWhere === '__NCD__' ? ncdDxWhere(q) : (S.dxWhere || '1=1')}
+                -- เพศที่กองทุนกำหนด (ไม่ระบุ = รับทุกเพศ)
+                AND ${S.sex ? `pt.sex = '${S.sex}'` : '1=1'}
                 -- ช่วงอายุ (1=1 คือกองทุนที่ไม่จำกัดอายุ)
                 AND ${ageCond}
                 -- สิทธิที่รับ
@@ -9799,7 +12046,11 @@ ${flagCols}
             const problems = [];
             let canAdd = false;
 
+            // เงื่อนไขที่ผูกกับ ADP ตัวใดตัวหนึ่ง จะตรวจเฉพาะวิสิตที่มี ADP นั้นจริง
+            const active = (c, i) => !c.whenAdp || Y(r['f_w' + i]);
+
             S.checks.forEach((c, i) => {
+                if (!active(c, i)) return;
                 if (Y(r['f_c' + i])) return;
                 if (c.fixable === false) {
                     problems.push('ขาด ' + c.label + ' (ลงหัตถการเอง)');
@@ -9810,7 +12061,14 @@ ${flagCols}
             });
 
             const bad = Y(r.f_bad);
-            if (bad) problems.push('ต้องตัด ADP ' + SIMPLE_BAD_ADP.join('/'));
+            if (bad) problems.push('ต้องตัด ADP ' + BAD.join('/'));
+
+            // มีรหัสที่ห้ามอยู่คู่กันครบทั้งกลุ่ม ให้เลือกลบตัวใดตัวหนึ่งออก
+            const dup = MX ? Y(r.f_mx) : false;
+            if (dup) problems.push('ต้องตัด ADP ' + MX.codes.join(' หรือ ') + ' ให้เหลืออย่างใดอย่างหนึ่ง');
+
+            const over = Y(r.f_over);
+            if (over) problems.push('เกินเพดาน ' + limitText);
 
             const o = {
                 'วันที่รับบริการ': r['วันที่รับบริการ'],
@@ -9819,7 +12077,7 @@ ${flagCols}
                 'สถานะ': problems.length ? 'ไม่สมบูรณ์' : 'สมบูรณ์',
                 'สิ่งที่ต้องแก้': problems.join(' · ') || '-',
                 'ต้องเพิ่ม': canAdd ? 'Y' : 'N',
-                'ต้องตัด': bad ? 'Y' : 'N',
+                'ต้องตัด': (bad || dup) ? 'Y' : 'N',
                 'ชื่อ-นามสกุล': r['ชื่อ-นามสกุล'],
                 'เลขบัตรประชาชน': r['เลขบัตรประชาชน'],
                 'เพศ': r['เพศ'],
@@ -9830,9 +12088,19 @@ ${flagCols}
                 'ชื่อสิทธิ': r['ชื่อสิทธิ'],
                 'hipdata_code': r['hipdata_code']
             };
-            S.checks.forEach((c, i) => { o[c.label] = Y(r['f_c' + i]) ? 'มี' : 'ไม่มี'; });
+            S.checks.forEach((c, i) => {
+                o[c.label] = !active(c, i) ? 'ไม่ต้องตรวจ' : (Y(r['f_c' + i]) ? 'มี' : 'ไม่มี');
+            });
+            if (MX) o[MX.label] = dup ? 'ซ้ำกัน — ต้องเหลือตัวเดียว' : 'ไม่ซ้ำ';
+            if (SQ) {
+                o[sqVisitLabel] = Number(r['f_sqv'] || 0);
+                o[sqHnLabel]    = Number(r['f_sqh'] || 0);
+            }
+            if (usedLabel) o[usedLabel] = r['f_used'];
             o['_bad'] = [].concat(
-                S.checks.filter((c, i) => !Y(r['f_c' + i])).map(c => c.label),
+                S.checks.filter((c, i) => active(c, i) && !Y(r['f_c' + i])).map(c => c.label),
+                over ? [usedLabel] : [],
+                dup ? [MX.label] : [],
                 bad ? ['ADP ที่ต้องตัด'] : []);
             o['ICD10 ในวิสิต'] = r['ICD10 ในวิสิต'];
             o['ICD9 ในวิสิต'] = r['ICD9 ในวิสิต'];
@@ -9856,6 +12124,8 @@ ${flagCols}
         const out = {
             success: true, data: rows, count: rows.length,
             needFix, needCut, incomplete, cuttable: !!needCut,
+            overLimit: rows.filter(r => String(r['สิ่งที่ต้องแก้']).indexOf('เกินเพดาน') !== -1).length,
+            limitText: limitText || undefined,
             pttypeUsed: ptList.join('/')
         };
         if (TM_SRC) out.icd10tmSource = TM_SRC;
@@ -9866,6 +12136,102 @@ ${flagCols}
     }
 });
 
+
+// ============================================================================
+// กองทุนคัดกรอง — Tools ตัดค่าใช้จ่ายที่ไม่ควรมีออกจากวิสิตที่เลือก
+// ----------------------------------------------------------------------------
+//   1. ADP WALKIN / ER-EXT  ตัดออกทุกวิสิตที่เลือก (เหมือนเมนูอื่น)
+//   2. กองทุนที่ตั้ง mutexAdp ไว้ (ANC — 30012 กับ 30013 ห้ามอยู่คู่กันในวิสิตเดียว)
+//      ถ้าวิสิตนั้นมีครบทั้งคู่ จะตัดเฉพาะรหัสที่ผู้ใช้เลือกมาใน cutPick ออก
+//      วิสิตที่มีอยู่แล้วแค่ตัวเดียว จะไม่ถูกแตะ (ไม่งั้นกองทุนจะหายไปทั้งวิสิต)
+// รหัสที่ตัดได้มาจาก SIMPLE_FUNDS ฝั่ง server ตาม sub ที่ส่งมา ไม่รับรหัสอิสระจากหน้าเว็บ
+// ============================================================================
+app.post('/api/delete-feeschedule-simple-cut', async (req, res) => {
+    const unlock = await fsLockWrites();   // ต่อคิว กันสองคำขอเขียนพร้อมกัน
+    try {
+        const { host, port, database, user, password, type, vns, sub, cutPick } = req.body;
+        if (!vns || !vns.length) return res.json({ success: false, error: 'ไม่มีรายการที่เลือก' });
+        const S = SIMPLE_FUNDS[sub];
+        if (!S) return res.json({ success: false, error: 'ไม่รู้จักเมนู: ' + sub });
+
+        const isPg = type === 'postgresql';
+        const P = (n) => isPg ? `$${n}` : `?`;
+        const MX = S.mutexAdp || null;
+        const BAD = S.badAdp || SIMPLE_BAD_ADP;   // รหัสที่ห้ามมีของกองทุนนี้
+        // รหัสที่จะตัดเมื่อพบซ้ำกัน ต้องเป็นรหัสในกลุ่มจริง ไม่งั้นถอยไปตัวแรก
+        const pick = (MX && MX.codes.indexOf(cutPick) !== -1) ? cutPick : (MX ? MX.codes[0] : null);
+
+        const conn = isPg
+            ? new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 60000 })
+            : await mysql.createConnection({ host, port, user, password, database, connectTimeout: 60000 });
+        if (isPg) await conn.connect();
+
+        const q = async (sql, params) => {
+            if (isPg) {
+                const r = await conn.query(sql, params || []);
+                return { rows: r.rows, affected: r.rowCount || 0 };
+            }
+            const [r] = await conn.execute(sql, params || []);
+            return { rows: Array.isArray(r) ? r : [], affected: r.affectedRows || 0 };
+        };
+
+        let deleted = 0, removedRows = 0, skipped = 0, failed = 0;
+        const errors = [], results = [];
+
+        try {
+            for (const vn of vns) {
+                const detail = { vn: vn, removed: [], skip: [], error: null };
+                try {
+                    // ---- WALKIN / ER-EXT ----
+                    const badMarks = BAD.map((_, i) => P(i + 2)).join(`,`);
+                    const rb = await q(
+                        `DELETE FROM opitemrece WHERE vn = ${P(1)} AND icode IN (
+                             SELECT icode FROM nondrugitems WHERE nhso_adp_code IN (${badMarks}))`,
+                        [vn].concat(BAD));
+                    if (rb.affected) { detail.removed.push('ADP ' + BAD.join('/') + ' ' + rb.affected + ' รายการ'); }
+                    removedRows += rb.affected;
+
+                    // ---- รหัสที่ห้ามอยู่คู่กัน ----
+                    if (MX) {
+                        const mxMarks = MX.codes.map((_, i) => P(i + 2)).join(`,`);
+                        const got = await q(
+                            `SELECT DISTINCT n.nhso_adp_code AS code
+                               FROM opitemrece o JOIN nondrugitems n ON n.icode = o.icode
+                              WHERE o.vn = ${P(1)} AND n.nhso_adp_code IN (${mxMarks})`,
+                            [vn].concat(MX.codes));
+                        const have = got.rows.map(x => String(x.code || x.CODE).trim());
+                        const all = MX.codes.every(c => have.indexOf(c) !== -1);
+                        if (!all) {
+                            detail.skip.push('ADP ' + MX.codes.join('/') + ' ไม่ได้อยู่คู่กันในวิสิตนี้ จึงไม่ตัด');
+                            skipped++;
+                        } else {
+                            const rm = await q(
+                                `DELETE FROM opitemrece WHERE vn = ${P(1)} AND icode IN (
+                                     SELECT icode FROM nondrugitems WHERE nhso_adp_code = ${P(2)})`,
+                                [vn, pick]);
+                            detail.removed.push('ADP ' + pick + ' ' + rm.affected + ' รายการ (เหลือ ' +
+                                MX.codes.filter(c => c !== pick).join('/') + ')');
+                            removedRows += rm.affected;
+                        }
+                    }
+                    deleted++;
+                } catch (e) {
+                    detail.error = e.message; failed++; errors.push(`${vn}: ${e.message}`);
+                }
+                results.push(detail);
+            }
+        } finally {
+            await conn.end();
+        }
+
+        res.json({ success: true, deleted, removedRows, skipped, failed, errors, results });
+    } catch (error) {
+        console.error('delete-feeschedule-simple-cut error:', error);
+        res.json({ success: false, error: error.message });
+    } finally {
+        unlock();
+    }
+});
 
 // ============================================================================
 // กองทุนคัดกรอง — Tools เติมวินิจฉัย/ICD9 ที่ขาดให้วิสิตที่เลือก
@@ -9921,6 +12287,18 @@ app.post('/api/add-feeschedule-simple-missing', async (req, res) => {
                     const v = ov[0];
 
                     for (const c of fixable) {
+                        // เงื่อนไขที่ผูกกับ ADP ตัวใดตัวหนึ่ง ถ้าวิสิตนี้ไม่มี ADP นั้นก็ไม่ต้องเติม
+                        if (c.whenAdp) {
+                            const wm = c.whenAdp.map((_, i) => P(i + 2)).join(',');
+                            const own = await q(
+                                `SELECT 1 AS x FROM opitemrece ow JOIN nondrugitems nw ON nw.icode = ow.icode
+                                 WHERE ow.vn = ${P(1)} AND nw.nhso_adp_code IN (${wm})`,
+                                [vn].concat(c.whenAdp));
+                            if (!own.length) {
+                                detail.skip.push('ไม่มี ADP ' + c.whenAdp.join('/') + ' จึงไม่ต้องเติม ' + c.label);
+                                continue;
+                            }
+                        }
                         // กลุ่มนี้มีรหัสใดรหัสหนึ่งอยู่แล้วก็ถือว่าผ่าน ไม่ลงซ้ำ
                         const marks = c.codes.map((_, i) => P(i + 2)).join(',');
                         let hit = await q(
@@ -9976,14 +12354,14 @@ app.post('/api/add-feeschedule-simple-missing', async (req, res) => {
 // ----------------------------------------------------------------------------
 // ตรวจสอบตามลำดับ
 //   ลำดับที่ 1  Principal Diagnosis (ovstdiag.diagtype = '1') ต้องเป็นรหัสมะเร็ง
-//               C00-C97 และ D00-D48 (ICD-10 บทเนื้องอกทั้งบท)
+//               รหัสขึ้นต้นด้วย C ทั้งหมด และ D45, D471, D472, D473
 //   ลำดับที่ 2  ต้องเป็นคนไทย patient.nationality = '99'
 //   ลำดับที่ 3  สิทธิ UCS, WEL
 //   ลำดับที่ 4  แยกเป็น 4 กรณีตามบริการที่ได้รับในวิสิตนั้น
-//               กรณี 1  ฉายแสงอย่างเดียว (ADP ขึ้นต้น RTX) -> ต้องมี Z510 + ICD9 9925
+//               กรณี 1  ฉายแสงอย่างเดียว (ADP ขึ้นต้น RTX) -> ต้องมี Z510 + ICD9 9224
 //               กรณี 2  เคมีบำบัดอย่างเดียว (ยาใน drugitems ที่ nhso_adp_type_id = 6)
-//                       -> ต้องมี Z511 + ICD9 9224
-//               กรณี 3  มีทั้งคู่ -> ต้องมี Z510, Z511, ICD9 9925, 9224
+//                       -> ต้องมี Z511 + ICD9 9925
+//               กรณี 3  มีทั้งคู่ -> ต้องมี Z510, Z511, ICD9 9224, 9925
 //               กรณี 4  มาพบแพทย์เฉย ๆ -> ไม่ต้องมีรหัสพวกนี้ ถ้ามีถือว่าเกิน ลบออกได้
 //   ลำดับที่ 5  ตรวจการลงทะเบียนคลินิกมะเร็ง (clinicmember + clinic ที่
 //               hosxp_clinic_type_id = 7) และดึง Protocol จาก
@@ -9999,18 +12377,29 @@ const CANCER_ADP        = 'CANCER';
 const CANCER_CLINIC_TYPE = '7';         // clinic.hosxp_clinic_type_id
 const CANCER_BAD_ADP    = ['WALKIN', 'ER-EXT'];
 
+// ค่าบริการผู้ป่วยนอก — ดูว่าวิสิตนั้นอยู่ในเวลาหรือนอกเวลา (เทียบ ovst.vsttime กับตาราง visit_type)
+// visit_type = 'I' คือในเวลา นอกนั้น (H/O/S) ถือเป็นนอกเวลา
+const CANCER_OPFEE_IN   = '55020';   // ค่าบริการผู้ป่วยนอก ในเวลาราชการ
+const CANCER_OPFEE_OUT  = '55021';   // ค่าบริการผู้ป่วยนอก นอกเวลาราชการ
+const CANCER_OPFEE_ALL  = [CANCER_OPFEE_IN, CANCER_OPFEE_OUT];
+const CANCER_OPFEE_PRICE = 50;       // ราคาที่ใช้เวลา Tools เพิ่มรายการให้
+
 // รหัสที่ต้องมีคู่กับบริการแต่ละแบบ
-const CANCER_RTX_CODES   = { dx: 'Z510', icd9: '9925' };
-const CANCER_CHEMO_CODES = { dx: 'Z511', icd9: '9224' };
+const CANCER_RTX_CODES   = { dx: 'Z510', icd9: '9224' };   // ฉายแสง
+const CANCER_CHEMO_CODES = { dx: 'Z511', icd9: '9925' };   // เคมีบำบัด
 const CANCER_ALL_EXTRA   = ['Z510', 'Z511', '9925', '9224'];
 
-// C00-C97 + D00-D48 -> รายการ prefix 3 ตัว ใช้เทียบตรง ๆ ไม่ต้อง cast เป็นตัวเลข
-// (รหัสจริงบางตัวยาวกว่า 3 เช่น C509 จึงตัด 3 ตัวแรกมาเทียบ)
-function fsCancerPrefixes() {
-    const out = [];
-    for (let i = 0; i <= 97; i++) out.push('C' + String(i).padStart(2, '0'));
-    for (let i = 0; i <= 48; i++) out.push('D' + String(i).padStart(2, '0'));
-    return out;
+// รหัสวินิจฉัยที่ถือว่าเป็นมะเร็งสำหรับกองทุนนี้
+//   - รหัสขึ้นต้นด้วย C ทั้งหมด
+//   - บวก D45 (polycythaemia vera) และ D471, D472, D473
+// รหัสจริงบางตัวยาวกว่า 3 ตัว (เช่น C509) จึงเทียบแบบตัดหัวตามความยาวของแต่ละกลุ่ม
+const CANCER_D_CODES3 = ['D45'];
+const CANCER_D_CODES4 = ['D471', 'D472', 'D473'];
+
+function fsCancerDxCond(alias, quote) {
+    return '(' + alias + ".icd10 LIKE 'C%'" +
+           ' OR SUBSTRING(' + alias + '.icd10, 1, 3) IN (' + quote(CANCER_D_CODES3) + ')' +
+           ' OR SUBSTRING(' + alias + '.icd10, 1, 4) IN (' + quote(CANCER_D_CODES4) + '))';
 }
 
 // ตาราง/คอลัมน์บางตัวไม่มีใน HOSxP ทุกรุ่น จึงต้องถามจาก schema ก่อนใช้
@@ -10044,7 +12433,19 @@ app.post('/api/get-feeschedule-cancer', async (req, res) => {
         }
         const canProtocol = hasSubtypeCol && !!PROTO_COL;
 
-        const cancerPrefix = `SUBSTRING(dm.icd10, 1, 3) IN (${q(fsCancerPrefixes())})`;
+        const cancerPrefix = fsCancerDxCond('dm', q);
+
+        // ---- ค่าบริการผู้ป่วยนอก ----
+        const hasOpFee = `EXISTS (
+                    SELECT 1 FROM opitemrece ofe JOIN nondrugitems nfe ON nfe.icode = ofe.icode
+                    WHERE ofe.vn = ov.vn AND nfe.nhso_adp_code IN (${q(CANCER_OPFEE_ALL)}))`;
+        const opFeeAgg = fsAgg(isPg, "CONCAT(nf2.nhso_adp_code, ' ', of2.sum_price)",
+            `FROM opitemrece of2 JOIN nondrugitems nf2 ON nf2.icode = of2.icode
+             WHERE of2.vn = ov.vn AND nf2.nhso_adp_code IN (${q(CANCER_OPFEE_ALL)})`);
+        // ช่วงเวลาของวิสิต อ่านจากตาราง visit_type โดยเทียบกับ ovst.vsttime
+        const visitTypeExpr = `(SELECT vt.visit_type FROM visit_type vt
+                    WHERE ov.vsttime BETWEEN vt.time_range_begin AND vt.time_range_end
+                    ORDER BY vt.visit_type LIMIT 1)`;
 
         // ---- ลำดับที่ 4 : บริการที่ได้รับ ----
         const hasRtx = `EXISTS (
@@ -10053,6 +12454,10 @@ app.post('/api/get-feeschedule-cancer', async (req, res) => {
         const hasChemo = `EXISTS (
                     SELECT 1 FROM opitemrece oc JOIN drugitems dg ON dg.icode = oc.icode
                     WHERE oc.vn = ov.vn AND CAST(dg.nhso_adp_type_id AS ${isPg ? 'TEXT' : 'CHAR'}) = '${CANCER_CHEMO_TYPE}')`;
+        // มียาอะไรก็ได้ในวิสิตนี้ — ใช้เป็นเงื่อนไขก่อนคิดค่าบริการ OP 50 บาท
+        const hasAnyDrug = `EXISTS (
+                    SELECT 1 FROM opitemrece od JOIN drugitems dd2 ON dd2.icode = od.icode
+                    WHERE od.vn = ov.vn)`;
 
         // มีรหัสนี้ไหม — ICD10 ดูที่ ovstdiag, ICD9 ดูทั้ง doctor_operation และ ovstdiag
         const hasDx = (code) => `EXISTS (SELECT 1 FROM ovstdiag dd WHERE dd.vn = ov.vn AND dd.icd10 = '${code}')`;
@@ -10107,13 +12512,17 @@ app.post('/api/get-feeschedule-cancer', async (req, res) => {
                 ptt.hipdata_code                          AS "hipdata_code",
                 ${yn(hasRtx)}                             AS "f_rtx",
                 ${yn(hasChemo)}                           AS "f_chemo",
+                ${yn(hasAnyDrug)}                         AS "f_anydrug",
                 ${yn(hasDx(CANCER_RTX_CODES.dx))}         AS "f_z510",
                 ${yn(hasDx(CANCER_CHEMO_CODES.dx))}       AS "f_z511",
-                ${yn(opInDiag(CANCER_RTX_CODES.icd9))}    AS "f_9925d",
-                ${yn(opInProc(CANCER_RTX_CODES.icd9))}    AS "f_9925p",
-                ${yn(opInDiag(CANCER_CHEMO_CODES.icd9))}  AS "f_9224d",
-                ${yn(opInProc(CANCER_CHEMO_CODES.icd9))}  AS "f_9224p",
+                ${yn(opInDiag(CANCER_RTX_CODES.icd9))}    AS "f_rtx9d",
+                ${yn(opInProc(CANCER_RTX_CODES.icd9))}    AS "f_rtx9p",
+                ${yn(opInDiag(CANCER_CHEMO_CODES.icd9))}  AS "f_chemo9d",
+                ${yn(opInProc(CANCER_CHEMO_CODES.icd9))}  AS "f_chemo9p",
                 ${yn(hasAdpCancer)}                       AS "f_adp",
+                ${yn(hasOpFee)}                           AS "f_opfee",
+                ${visitTypeExpr}                          AS "f_vtype",
+                ${opFeeAgg}                               AS "f_opfee_detail",
                 ${yn(hasBad)}                             AS "f_bad",
                 ${yn(inCancerClinic)}                     AS "f_clinic",
                 ${protocolAgg}                            AS "f_protocol",
@@ -10128,7 +12537,9 @@ app.post('/api/get-feeschedule-cancer', async (req, res) => {
             INNER JOIN patient pt ON pt.hn = ov.hn
             LEFT  JOIN pttype ptt ON ptt.pttype = ov.pttype
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
-                -- ลำดับที่ 1 Principal Dx เป็นรหัสมะเร็ง C00-C97 / D00-D48
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
+                -- ลำดับที่ 1 Principal Dx เป็นรหัสมะเร็ง: C ทั้งหมด + D45, D471, D472, D473
                 AND EXISTS (
                     SELECT 1 FROM ovstdiag dm
                     WHERE dm.vn = ov.vn AND dm.diagtype = '1' AND ${cancerPrefix}
@@ -10150,14 +12561,19 @@ app.post('/api/get-feeschedule-cancer', async (req, res) => {
 
             // ลำดับที่ 4 — กรณีไหน และรหัสอะไรที่ต้องมี
             let caseNo, caseName, need = [];
-            if (rtx && chemo)      { caseNo = 3; caseName = 'กรณี 3 ฉายแสง + เคมีบำบัด'; need = ['Z510', 'Z511', '9925', '9224']; }
-            else if (rtx)          { caseNo = 1; caseName = 'กรณี 1 ฉายแสง';            need = ['Z510', '9925']; }
-            else if (chemo)        { caseNo = 2; caseName = 'กรณี 2 เคมีบำบัด';          need = ['Z511', '9224']; }
+            const RTX = CANCER_RTX_CODES, CHE = CANCER_CHEMO_CODES;
+            if (rtx && chemo)      { caseNo = 3; caseName = 'กรณี 3 ฉายแสง + เคมีบำบัด'; need = [RTX.dx, CHE.dx, RTX.icd9, CHE.icd9]; }
+            else if (rtx)          { caseNo = 1; caseName = 'กรณี 1 ฉายแสง';            need = [RTX.dx, RTX.icd9]; }
+            else if (chemo)        { caseNo = 2; caseName = 'กรณี 2 เคมีบำบัด';          need = [CHE.dx, CHE.icd9]; }
             else                   { caseNo = 4; caseName = 'กรณี 4 พบแพทย์อย่างเดียว';  need = []; }
 
             // อยู่ใน ovstdiag = Tools ลบได้  ·  อยู่ใน doctor_operation = ต้องไปลบในโปรแกรมหลัก
-            const inDiag = { 'Z510': Y(r.f_z510), 'Z511': Y(r.f_z511), '9925': Y(r.f_9925d), '9224': Y(r.f_9224d) };
-            const inProc = { 'Z510': false,       'Z511': false,       '9925': Y(r.f_9925p), '9224': Y(r.f_9224p) };
+            const inDiag = {};
+            const inProc = {};
+            inDiag[RTX.dx] = Y(r.f_z510);      inProc[RTX.dx] = false;
+            inDiag[CHE.dx] = Y(r.f_z511);      inProc[CHE.dx] = false;
+            inDiag[RTX.icd9] = Y(r.f_rtx9d);   inProc[RTX.icd9] = Y(r.f_rtx9p);
+            inDiag[CHE.icd9] = Y(r.f_chemo9d); inProc[CHE.icd9] = Y(r.f_chemo9p);
             const present = {};
             CANCER_ALL_EXTRA.forEach(c => { present[c] = inDiag[c] || inProc[c]; });
 
@@ -10168,6 +12584,15 @@ app.post('/api/get-feeschedule-cancer', async (req, res) => {
 
             const noAdp = !Y(r.f_adp);
             const bad   = Y(r.f_bad);
+
+            // ค่าบริการผู้ป่วยนอก — ในเวลา/นอกเวลา ตัดสินจาก visit_type ที่เทียบเวลามาแล้ว
+            const vtype = String(r.f_vtype || '').trim().toUpperCase();
+            const inHours = (vtype === 'I');
+            const opFeeCode = inHours ? CANCER_OPFEE_IN : CANCER_OPFEE_OUT;
+            // คิดค่าบริการ OP เฉพาะวิสิตที่มี ADP ขึ้นต้น RTX หรือมียา (หรือมีทั้งคู่)
+            // วิสิตที่มาพบแพทย์เฉย ๆ ไม่ต้องมีค่าบริการนี้ จึงไม่ติดธงให้
+            const opFeeEligible = rtx || Y(r.f_anydrug);
+            const noOpFee = opFeeEligible && !Y(r.f_opfee);
 
             // ลำดับที่ 5 — สถานะคลินิกมะเร็ง
             const proto = r.f_protocol;
@@ -10186,6 +12611,7 @@ app.post('/api/get-feeschedule-cancer', async (req, res) => {
             if (extra.length)     problems.push('มีเกินต้องลบ ' + extra.join('/'));
             if (extraProc.length) problems.push('มีเกิน ' + extraProc.join('/') + ' ใน doctor_operation (ลบเองในโปรแกรมหลัก)');
             if (noAdp)          problems.push('ต้องเพิ่ม ADP ' + CANCER_ADP);
+            if (noOpFee)        problems.push('ต้องเพิ่มค่าบริการ OP (ADP ' + opFeeCode + ')');
             if (!Y(r.f_clinic)) problems.push('ยังไม่ลงทะเบียนคลินิกมะเร็ง');
             else if (!hasProto) problems.push('ยังไม่ได้ระบุ Protocol');
             if (bad)            problems.push('ต้องตัด ADP ' + CANCER_BAD_ADP.join('/'));
@@ -10197,7 +12623,7 @@ app.post('/api/get-feeschedule-cancer', async (req, res) => {
                 'สถานะ': problems.length ? 'ไม่สมบูรณ์' : 'สมบูรณ์',
                 'สิ่งที่ต้องแก้': problems.join(' · ') || '-',
                 // ติดธงให้เลือกได้เมื่อมีอะไรให้ Tools ทำ (เพิ่มที่ขาด หรือ ลบที่เกิน)
-                'ต้องเพิ่ม': (missing.length || extra.length || noAdp) ? 'Y' : 'N',
+                'ต้องเพิ่ม': (missing.length || extra.length || noAdp || noOpFee) ? 'Y' : 'N',
                 'ต้องตัด': bad ? 'Y' : 'N',
                 'ชื่อ-นามสกุล': r['ชื่อ-นามสกุล'],
                 'เลขบัตรประชาชน': r['เลขบัตรประชาชน'],
@@ -10216,6 +12642,13 @@ app.post('/api/get-feeschedule-cancer', async (req, res) => {
                 'ICD9 9925': !present['9925'] ? 'ไม่มี' : (inDiag['9925'] ? 'มี (ovstdiag)' : 'มี (doctor_operation)'),
                 'ICD9 9224': !present['9224'] ? 'ไม่มี' : (inDiag['9224'] ? 'มี (ovstdiag)' : 'มี (doctor_operation)'),
                 'ADP CANCER': noAdp ? 'ไม่มี' : 'มี',
+                'ช่วงเวลา': (vtype ? vtype + ' ' : '') + (inHours ? 'ในเวลา' : 'นอกเวลา'),
+                // 3 สถานะ: มีแล้ว / ยังไม่มีและต้องเพิ่ม / ไม่เข้าเงื่อนไขจึงไม่ต้องมี
+                'ค่าบริการ OP 50 บาท': Y(r.f_opfee)
+                    ? ('มี · ' + (r.f_opfee_detail || ''))
+                    : (opFeeEligible
+                        ? ('ไม่มี (ต้องเพิ่ม ADP ' + opFeeCode + ')')
+                        : 'ไม่ต้องมี (ไม่มี ADP RTX และไม่มียา)'),
                 'Principal Dx (type 1)': r['Principal Dx (type 1)'],
                 'ADP ฉายแสง (RTX)': r['ADP ฉายแสง (RTX)'],
                 'ยาเคมีบำบัด': r['ยาเคมีบำบัด'],
@@ -10230,6 +12663,7 @@ app.post('/api/get-feeschedule-cancer', async (req, res) => {
                 extra.map(c => (c === '9925' || c === '9224') ? 'ICD9 ' + c : c),
                 extraProc.map(c => (c === '9925' || c === '9224') ? 'ICD9 ' + c : c),
                 noAdp ? ['ADP CANCER'] : [],
+                noOpFee ? ['ค่าบริการ OP 50 บาท'] : [],
                 clinicText.indexOf('ยังไม่') === 0 ? ['คลินิกมะเร็ง / Protocol'] : [],
                 bad ? ['ADP ที่ต้องตัด'] : []);
             return o;
@@ -10322,9 +12756,10 @@ app.post('/api/add-feeschedule-cancer-fix', async (req, res) => {
                     const rtx = rtxRows.length > 0, chemo = chemoRows.length > 0;
 
                     let need = [];
-                    if (rtx && chemo) need = ['Z510', 'Z511', '9925', '9224'];
-                    else if (rtx)     need = ['Z510', '9925'];
-                    else if (chemo)   need = ['Z511', '9224'];
+                    const RTX = CANCER_RTX_CODES, CHE = CANCER_CHEMO_CODES;
+                    if (rtx && chemo) need = [RTX.dx, CHE.dx, RTX.icd9, CHE.icd9];
+                    else if (rtx)     need = [RTX.dx, RTX.icd9];
+                    else if (chemo)   need = [CHE.dx, CHE.icd9];
 
                     // ---- เพิ่มรหัสที่ขาด ----
                     if (dxMode === 'add' || dxMode === 'both') {
@@ -10362,9 +12797,9 @@ app.post('/api/add-feeschedule-cancer-fix', async (req, res) => {
                         else {
                             const items = await q(
                                 `SELECT icode, name, price, income FROM nondrugitems
-                                 WHERE nhso_adp_code = ${P(1)} AND istatus = '1' ORDER BY icode`, [CANCER_ADP]);
+                                 WHERE nhso_adp_code = ${P(1)} AND istatus = 'Y' ORDER BY icode`, [CANCER_ADP]);
                             if (!items.length) {
-                                detail.skip.push('ไม่พบรายการ ADP ' + CANCER_ADP + " ที่เปิดใช้งาน (istatus='1')");
+                                detail.skip.push('ไม่พบรายการ ADP ' + CANCER_ADP + " ที่เปิดใช้งาน (istatus='Y')");
                                 skipped++;
                             } else {
                                 const it = items[0];
@@ -10380,6 +12815,64 @@ app.post('/api/add-feeschedule-cancer-fix', async (req, res) => {
                                 const marks = cols.map((_, i) => isPg ? `$${i + 1}` : '?').join(',');
                                 await q(`INSERT INTO opitemrece (${cols.join(',')}) VALUES (${marks})`, vals);
                                 detail.added.push('ADP ' + CANCER_ADP);
+                                addedItem++;
+                            }
+                        }
+
+                        // ---- ค่าบริการผู้ป่วยนอก (ADP 55020 ในเวลา / 55021 นอกเวลา) ----
+                        // เพิ่มให้เฉพาะวิสิตที่มี ADP ขึ้นต้น RTX หรือมียา หรือมีทั้งคู่
+                        // ตรวจซ้ำฝั่ง server ไม่เชื่อค่าที่ส่งมาจากหน้าเว็บ
+                        const drugRows = await q(
+                            `SELECT 1 AS x FROM opitemrece o JOIN drugitems d ON d.icode = o.icode
+                             WHERE o.vn = ${P(1)}`, [vn]);
+                        const hasDrug = drugRows.length > 0;
+                        const dupFee = (rtx || hasDrug) ? await q(
+                            `SELECT 1 AS x FROM opitemrece o JOIN nondrugitems n ON n.icode = o.icode
+                             WHERE o.vn = ${P(1)} AND n.nhso_adp_code IN (${P(2)}, ${P(3)})`,
+                            [vn, CANCER_OPFEE_IN, CANCER_OPFEE_OUT]) : [];
+                        if (!rtx && !hasDrug) {
+                            detail.skip.push('ไม่เข้าเงื่อนไขค่าบริการ OP — วิสิตนี้ไม่มี ADP ขึ้นต้น RTX และไม่มียา');
+                            skipped++;
+                        }
+                        else if (dupFee.length) { detail.skip.push('มีค่าบริการ OP อยู่แล้ว'); skipped++; }
+                        else {
+                            // ในเวลา/นอกเวลา ดูจากตาราง visit_type เทียบกับเวลารับบริการของวิสิต
+                            const vt = await q(
+                                `SELECT visit_type FROM visit_type
+                                 WHERE ${P(1)} BETWEEN time_range_begin AND time_range_end
+                                 ORDER BY visit_type LIMIT 1`, [v.vsttime]);
+                            const vtype = vt.length ? String(vt[0].visit_type || '').trim().toUpperCase() : '';
+                            const feeCode = (vtype === 'I') ? CANCER_OPFEE_IN : CANCER_OPFEE_OUT;
+
+                            // เอารายการราคา 50 บาทของรหัสนั้นก่อน ไม่มีค่อยเอาตัวที่ราคาใกล้ 50 ที่สุด
+                            // เผื่อบางรายการไม่ได้ตั้งสถานะไว้ จึงลองแบบไม่กรอง istatus เป็นทางสำรอง
+                            let feeItems = await q(
+                                `SELECT icode, name, price, income FROM nondrugitems
+                                 WHERE nhso_adp_code = ${P(1)} AND istatus = 'Y'
+                                 ORDER BY ABS(price - ${CANCER_OPFEE_PRICE}), icode`, [feeCode]);
+                            if (!feeItems.length) {
+                                feeItems = await q(
+                                    `SELECT icode, name, price, income FROM nondrugitems
+                                     WHERE nhso_adp_code = ${P(1)}
+                                     ORDER BY ABS(price - ${CANCER_OPFEE_PRICE}), icode`, [feeCode]);
+                            }
+                            if (!feeItems.length) {
+                                detail.skip.push('ไม่พบรายการค่าบริการที่ผูก ADP ' + feeCode + ' ในตาราง nondrugitems');
+                                skipped++;
+                            } else {
+                                const fi = feeItems[0];
+                                const fprice = Number(fi.price || 0);
+                                const wantFee = {
+                                    vn: v.vn, hn: v.hn, vstdate: v.vstdate, vsttime: v.vsttime,
+                                    icode: fi.icode, qty: 1, unitprice: fprice, sum_price: fprice,
+                                    paidst: '02', income: fi.income, doctor: v.doctor, staff: v.doctor,
+                                    pttype: v.pttype
+                                };
+                                const fcols = Object.keys(wantFee).filter(c => oprCols.has(c));
+                                const fvals = fcols.map(c => wantFee[c]);
+                                const fmarks = fcols.map((_, i) => isPg ? '$' + (i + 1) : '?').join(',');
+                                await q(`INSERT INTO opitemrece (${fcols.join(',')}) VALUES (${fmarks})`, fvals);
+                                detail.added.push('ค่าบริการ OP ADP ' + feeCode + ' (' + fprice + ' บาท)');
                                 addedItem++;
                             }
                         }
@@ -10421,33 +12914,50 @@ app.post('/api/add-feeschedule-cancer-fix', async (req, res) => {
 // ============================================================================
 // Fee Schedule — กองทุนบริการประคับประคอง (Palliative care)
 // ----------------------------------------------------------------------------
-// ตรวจสอบตามลำดับ
-//   ลำดับที่ 1  สิทธิ UCS, WEL
-//   ลำดับที่ 2  ต้องเป็นคนไทย patient.nationality = '99'
-//   ลำดับที่ 3  ต้องมีค่าใช้จ่าย ADP 55911 และ Cons01 ครบทั้งคู่
-//               มีตัวใดตัวหนึ่งก็ดึงมาแสดง แล้วให้ Tools เพิ่มตัวที่ขาด
-//   ลำดับที่ 4  ต้องมีวินิจฉัย Z515 และ Z718 ครบทั้งคู่ — ขาดตัวไหน Tools เติมให้ได้
-//   ลำดับที่ 5  ADP กับ ICD9 ต้องมาเป็นคู่ ตรวจเฉพาะวิสิตที่มีฝั่งใดฝั่งหนึ่งอยู่แล้ว
-//               เงื่อนไข 1 : ADP 52321           คู่กับ ICD9 9396
-//               เงื่อนไข 2 : ADP 55811 หรือ 55812 คู่กับ ICD9 9357
-//               ขาดฝั่งไหน Tools เติมฝั่งนั้นให้ (ขาด ADP ฝั่งเงื่อนไข 2 เลือกรหัสจาก dropdown)
-//               ไม่มีทั้งคู่ = ไม่ใช่บริการกลุ่มนี้ จึงไม่ตรวจ
-//   ลำดับที่ 6  ต้องไม่มี ADP WALKIN / ER-EXT — ถ้ามี Tools ลบออกให้ได้
+// เงื่อนไขชุดใหม่ตามที่ผู้ใช้แจ้งเมื่อ 3 พ.ย. 2569 — ไล่ตรวจตามลำดับ
+//   ฐาน        สิทธิ UCS/WEL + คนไทย (patient.nationality = '99')
+//   ลำดับที่ 1  ต้องมีค่าใช้จ่าย ADP Cons01 และ Eva001 ครบทั้งคู่
+//               มีตัวใดตัวหนึ่งก็ดึงมาแสดง แล้วให้ Tools เติมตัวที่ขาด
+//   ลำดับที่ 2  ต้องมีวินิจฉัย Z515 และ Z718 ครบทั้งคู่ — ขาดตัวไหน Tools เติมให้
+//   ลำดับที่ 3  มีค่าใช้จ่าย ADP 52321 -> Tools เปลี่ยนรหัสเป็น PALOC ให้
+//               และต้องมี ICD9 9396 ด้วย ถ้าไม่มี Tools เติมให้
+//   ลำดับที่ 4  มีค่าใช้จ่าย ADP 55811 หรือ 55812 -> Tools เปลี่ยนรหัสเป็น PALDS ให้
+//               และต้องมี ICD9 9357 หรือ 9356 ถ้าไม่มีทั้งคู่ Tools เติม 9357 ให้
+//   ลำดับที่ 5  ต้องมีค่าใช้จ่าย ADP 30001 ถ้าไม่มี Tools เติมให้
+//               และรายการนี้ต้องมีข้อมูล LMP มาแสดงในแฟ้ม ADP
+//               อ่านจาก opdscreen.lmp_date ของวิสิตนั้น ถ้าว่างให้ระบุวันที่ผ่าน Tools ได้
+//   ลำดับที่ 6  ยา MORPHINE — drugitems.nhso_adp_code ตั้งแต่ M0001 ถึง M0015
+//               แสดงในคอลัมน์ว่า มี / ไม่มี (เป็นข้อมูลประกอบ ไม่ตัดสินความสมบูรณ์)
+//   ลำดับที่ 7  ต้องไม่มี ADP WALKIN / ER-EXT — ถ้ามี Tools ตัดออกให้
 //
-// ลำดับ 1-3 เป็นเงื่อนไขคัดกรอง (ลำดับ 3 ขอแค่มีตัวใดตัวหนึ่ง)
-// ลำดับ 3-6 เป็นผลตรวจที่ติดธงไว้ให้จัดการ
+// ฐานกับลำดับ 1 เป็นเงื่อนไขคัดกรอง (ลำดับ 1 ขอแค่มีตัวใดตัวหนึ่งก็ถูกดึงมา)
+// ลำดับ 1-7 เป็นผลตรวจที่ติดธงไว้ให้จัดการ
 // ============================================================================
-const PAL_ADP_PAIR   = ['55911', 'Cons01'];       // ต้องมีครบทั้งคู่
-const PAL_DX_PAIR    = ['Z515', 'Z718'];          // ต้องมีครบทั้งคู่
-const PAL_BAD_ADP    = ['WALKIN', 'ER-EXT'];
-// ลำดับที่ 5 — มี ADP ตัวใดตัวหนึ่งในกลุ่ม ต้องมี ICD9 ที่กำหนดคู่กัน
-const PAL_COND_RULES = [
-    // addAdp = รหัสที่จะเติมให้เมื่อมี ICD9 แล้วแต่ยังไม่มี ADP
-    // เงื่อนไข 2 รับได้สองรหัส ผู้ใช้เลือกเองจาก dropdown (palAdp5581) ค่าตั้งต้นคือ 55811
-    { adp: ['52321'],          icd9: '9396', addAdp: '52321', label: 'ADP 52321 คู่กับ ICD9 9396' },
-    { adp: ['55811', '55812'], icd9: '9357', addAdp: '55811', pickKey: 'palAdp5581',
-      label: 'ADP 55811/55812 คู่กับ ICD9 9357' }
+const PAL_ADP_PAIR = ['Cons01', 'Eva001'];        // ลำดับที่ 1 ต้องมีครบทั้งคู่
+const PAL_DX_PAIR  = ['Z515', 'Z718'];            // ลำดับที่ 2 ต้องมีครบทั้งคู่
+const PAL_REQ_ADP  = '30001';                     // ลำดับที่ 5 ต้องมี
+const PAL_LMP_COL  = 'lmp_date';                  // ลำดับที่ 5 แหล่งข้อมูล LMP ใน opdscreen
+const PAL_BAD_ADP  = ['WALKIN', 'ER-EXT'];        // ลำดับที่ 7 ต้องไม่มี
+
+// ลำดับที่ 6 — ยา MORPHINE ผูกไว้ที่ drugitems.nhso_adp_code M0001 ถึง M0015
+const PAL_MORPHINE = (function () {
+    const out = [];
+    for (let i = 1; i <= 15; i++) out.push('M' + ('000' + i).slice(-4));
+    return out;
+})();
+
+// ลำดับที่ 3-4 — พบรหัสเดิมแล้วเปลี่ยนเป็นรหัสใหม่ และต้องมี ICD9 คู่กัน
+//   from    : รหัสเดิมที่ถ้าพบแล้วต้องเปลี่ยน
+//   to      : รหัสใหม่ที่จะเปลี่ยนไปเป็น
+//   icd9    : ICD9 ที่ยอมรับ (มีตัวใดตัวหนึ่งก็ผ่าน)
+//   addIcd9 : ตัวที่ Tools จะเติมให้เมื่อไม่มีเลย
+const PAL_CONV_RULES = [
+    { seq: 3, from: ['52321'],          to: 'PALOC', icd9: ['9396'],         addIcd9: '9396' },
+    { seq: 4, from: ['55811', '55812'], to: 'PALDS', icd9: ['9357', '9356'], addIcd9: '9357' }
 ];
+
+const palConvAdpLabel = (r) => 'ADP ' + r.from.join('/') + ' → ' + r.to;
+const palConvIcdLabel = (r) => 'ICD9 ' + r.icd9.join(' หรือ ') + ' (ลำดับ ' + r.seq + ')';
 
 app.post('/api/get-feeschedule-palliative', async (req, res) => {
     try {
@@ -10458,19 +12968,26 @@ app.post('/api/get-feeschedule-palliative', async (req, res) => {
         const q = (list) => list.map(c => `'${c}'`).join(',');
         const yn = (expr) => `CASE WHEN ${expr} THEN 'Y' ELSE 'N' END`;
 
+        // ลำดับที่ 5 — ฐานข้อมูลบางรุ่นอาจไม่มีคอลัมน์นี้ ต้องเช็คก่อนจะได้ไม่พังทั้งเมนู
+        const hasLmp = await fsHasColumn(cfg, 'opdscreen', PAL_LMP_COL);
+
         const hasAdp = (codes) => `EXISTS (
                     SELECT 1 FROM opitemrece oa JOIN nondrugitems na ON na.icode = oa.icode
                     WHERE oa.vn = ov.vn AND na.nhso_adp_code IN (${q(codes)}))`;
+        const hasDrug = (codes) => `EXISTS (
+                    SELECT 1 FROM opitemrece og JOIN drugitems dg ON dg.icode = og.icode
+                    WHERE og.vn = ov.vn AND dg.nhso_adp_code IN (${q(codes)}))`;
         const hasDx = (code) => `EXISTS (SELECT 1 FROM ovstdiag dd WHERE dd.vn = ov.vn AND dd.icd10 = '${code}')`;
         // ICD9 อ่านทั้งสองที่ตามที่โปรแกรมนี้ใช้อยู่
-        const hasIcd9 = (code) => `(EXISTS (SELECT 1 FROM doctor_operation dq WHERE dq.vn = ov.vn AND dq.icd9 = '${code}')
-                                    OR EXISTS (SELECT 1 FROM ovstdiag dv WHERE dv.vn = ov.vn AND dv.icd10 = '${code}'))`;
+        const hasIcd9 = (codes) => `(EXISTS (SELECT 1 FROM doctor_operation dq WHERE dq.vn = ov.vn AND dq.icd9 IN (${q(codes)}))
+                                    OR EXISTS (SELECT 1 FROM ovstdiag dv WHERE dv.vn = ov.vn AND dv.icd10 IN (${q(codes)})))`;
 
         const flagCols = []
             .concat(PAL_ADP_PAIR.map((c, i) => `                ${yn(hasAdp([c]))} AS "f_adp${i}",`))
             .concat(PAL_DX_PAIR.map((c, i)  => `                ${yn(hasDx(c))}    AS "f_dx${i}",`))
-            .concat(PAL_COND_RULES.map((r, i) => [
-                `                ${yn(hasAdp(r.adp))}     AS "f_cadp${i}",`,
+            .concat(PAL_CONV_RULES.map((r, i) => [
+                `                ${yn(hasAdp(r.from))}    AS "f_cold${i}",`,
+                `                ${yn(hasAdp([r.to]))}    AS "f_cnew${i}",`,
                 `                ${yn(hasIcd9(r.icd9))}   AS "f_cicd${i}",`
             ].join('\n')))
             .join('\n');
@@ -10479,6 +12996,10 @@ app.post('/api/get-feeschedule-palliative', async (req, res) => {
         const icd9Agg = fsAgg(isPg, 'dop.icd9', `FROM doctor_operation dop WHERE dop.vn = ov.vn AND dop.icd9 IS NOT NULL AND dop.icd9 <> ''`);
         const badAdpAgg = fsAgg(isPg, 'nx.nhso_adp_code', `FROM opitemrece ox JOIN nondrugitems nx ON nx.icode = ox.icode WHERE ox.vn = ov.vn AND nx.nhso_adp_code IN (${q(PAL_BAD_ADP)})`);
         const adpAllAgg = fsAgg(isPg, 'n4.nhso_adp_code', `FROM opitemrece o4 JOIN nondrugitems n4 ON n4.icode = o4.icode WHERE o4.vn = ov.vn AND n4.nhso_adp_code IS NOT NULL AND n4.nhso_adp_code <> ''`);
+        // ลำดับที่ 5 — LMP เอาค่าล่าสุดของวิสิตนั้น (หนึ่งวิสิตอาจคัดกรองหลายรอบ)
+        const lmpExpr = hasLmp
+            ? `(SELECT MAX(os.${PAL_LMP_COL}) FROM opdscreen os WHERE os.vn = ov.vn)`
+            : `NULL`;
 
         const sql = `
             SELECT DISTINCT
@@ -10493,7 +13014,10 @@ app.post('/api/get-feeschedule-palliative', async (req, res) => {
                 ptt.name                                  AS "ชื่อสิทธิ",
                 ptt.hipdata_code                          AS "hipdata_code",
 ${flagCols}
+                ${yn(hasAdp([PAL_REQ_ADP]))}              AS "f_req",
+                ${yn(hasDrug(PAL_MORPHINE))}              AS "f_mor",
                 ${yn(hasAdp(PAL_BAD_ADP))}                AS "f_bad",
+                ${lmpExpr}                                AS "วันที่ LMP (opdscreen)",
                 ${dxAgg}                                  AS "ICD10 ในวิสิต",
                 ${icd9Agg}                                AS "ICD9 ในวิสิต",
                 ${badAdpAgg}                              AS "ADP ที่ต้องตัด",
@@ -10502,45 +13026,60 @@ ${flagCols}
             INNER JOIN patient pt ON pt.hn = ov.hn
             LEFT  JOIN pttype ptt ON ptt.pttype = ov.pttype
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
-                -- ลำดับที่ 1 สิทธิ UCS / WEL
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
+                -- ฐาน: สิทธิ UCS / WEL
                 AND ov.pttype IN (
                     SELECT p2.pttype FROM pttype p2 WHERE p2.hipdata_code IN ('UCS','WEL')
                 )
-                -- ลำดับที่ 2 คนไทยเท่านั้น
+                -- ฐาน: คนไทยเท่านั้น
                 AND pt.nationality = '99'
-                -- ลำดับที่ 3 ต้องมี ADP 55911 หรือ Cons01 อย่างน้อยหนึ่งตัว
+                -- ลำดับที่ 1 ต้องมี ADP Cons01 หรือ Eva001 อย่างน้อยหนึ่งตัว
                 AND ${hasAdp(PAL_ADP_PAIR)}
             ORDER BY ov.vstdate, ov.vn
         `;
 
         const raw = fsNormRows(await fsRun(cfg, sql, [dateFrom, dateTo]));
         const Y = (v) => String(v === undefined || v === null ? 'N' : v).toUpperCase() === 'Y';
+        const blank = (v) => v === undefined || v === null || String(v).trim() === '';
 
         const rows = raw.map(r => {
-            // ลำดับที่ 3 — ADP ที่ยังขาดในคู่
+            // ลำดับที่ 1 — ADP ที่ยังขาดในคู่
             const missAdp = PAL_ADP_PAIR.filter((c, i) => !Y(r['f_adp' + i]));
-            // ลำดับที่ 4 — วินิจฉัยที่ยังขาดในคู่
+            // ลำดับที่ 2 — วินิจฉัยที่ยังขาดในคู่
             const missDx  = PAL_DX_PAIR.filter((c, i) => !Y(r['f_dx' + i]));
-            // ลำดับที่ 5 — คู่ ADP/ICD9 ตรวจสองทาง ไม่มีทั้งคู่ถือว่าไม่เกี่ยว จึงข้าม
-            const missCond = [];
-            PAL_COND_RULES.forEach((rule, i) => {
-                const hasAdpRule = Y(r['f_cadp' + i]);
-                const hasIcdRule = Y(r['f_cicd' + i]);
-                if (hasAdpRule === hasIcdRule) return;        // ครบทั้งคู่ หรือไม่มีเลย
-                missCond.push(Object.assign({ need: hasAdpRule ? 'icd9' : 'adp' }, rule));
+
+            // ลำดับที่ 3-4 — พบรหัสเดิม = ต้องเปลี่ยน, มีรหัสเดิมหรือใหม่ = ต้องมี ICD9 คู่กัน
+            const conv = PAL_CONV_RULES.map((rule, i) => {
+                const old = Y(r['f_cold' + i]);
+                const nw  = Y(r['f_cnew' + i]);
+                const icd = Y(r['f_cicd' + i]);
+                return { rule, old, nw, icd, active: old || nw, needChange: old, needIcd: (old || nw) && !icd };
             });
+
+            // ลำดับที่ 5 — ต้องมี ADP 30001 และต้องมีค่า LMP
+            const missReq = !Y(r.f_req);
+            const noLmp   = blank(r['วันที่ LMP (opdscreen)']);
 
             const bad = Y(r.f_bad);
 
             const problems = [];
-            if (missAdp.length)  problems.push('ต้องเพิ่ม ADP ' + missAdp.join('/'));
-            if (missDx.length)   problems.push('ต้องเพิ่มวินิจฉัย ' + missDx.join('/'));
-            missCond.forEach(rule => problems.push(rule.need === 'icd9'
-                ? 'ต้องเพิ่ม ICD9 ' + rule.icd9 + ' (เพราะมี ADP ' + rule.adp.join('/') + ')'
-                : 'ต้องเพิ่ม ADP ' + rule.adp.join('/') + ' (เพราะมี ICD9 ' + rule.icd9 + ')'));
-            if (bad)             problems.push('ต้องตัด ADP ' + PAL_BAD_ADP.join('/'));
+            if (missAdp.length) problems.push('ต้องเพิ่ม ADP ' + missAdp.join('/'));
+            if (missDx.length)  problems.push('ต้องเพิ่มวินิจฉัย ' + missDx.join('/'));
+            conv.forEach(c => {
+                if (c.needChange) problems.push('ต้องเปลี่ยน ADP ' + c.rule.from.join('/') + ' เป็น ' + c.rule.to);
+                if (c.needIcd)    problems.push('ต้องเพิ่ม ICD9 ' + c.rule.addIcd9 + ' (เพราะมี ' +
+                                                (c.old ? 'ADP ' + c.rule.from.join('/') : 'ADP ' + c.rule.to) + ')');
+            });
+            if (missReq) problems.push('ต้องเพิ่ม ADP ' + PAL_REQ_ADP);
+            if (noLmp)   problems.push(hasLmp ? 'ต้องระบุ LMP (opdscreen.' + PAL_LMP_COL + ')'
+                                              : 'ฐานข้อมูลนี้ไม่มีคอลัมน์ opdscreen.' + PAL_LMP_COL);
 
-            const canAdd = missAdp.length > 0 || missDx.length > 0 || missCond.length > 0;
+            if (bad) problems.push('ต้องตัด ADP ' + PAL_BAD_ADP.join('/'));
+
+            // ติ๊กช่อง "เพิ่ม" ได้เมื่อมีอะไรให้ Tools ทำ (LMP ต้องกรอกวันที่เอง จึงนับรวมด้วย)
+            const canAdd = missAdp.length > 0 || missDx.length > 0 || missReq || noLmp ||
+                           conv.some(c => c.needChange || c.needIcd);
 
             const o = {
                 'วันที่รับบริการ': r['วันที่รับบริการ'],
@@ -10558,13 +13097,14 @@ ${flagCols}
             };
             PAL_ADP_PAIR.forEach((c, i) => { o['ADP ' + c] = Y(r['f_adp' + i]) ? 'มี' : 'ไม่มี'; });
             PAL_DX_PAIR.forEach((c, i)  => { o['วินิจฉัย ' + c] = Y(r['f_dx' + i]) ? 'มี' : 'ไม่มี'; });
-            PAL_COND_RULES.forEach((rule, i) => {
-                const hasThisAdp = Y(r['f_cadp' + i]);
-                const hasThisIcd = Y(r['f_cicd' + i]);
-                const skip = !hasThisAdp && !hasThisIcd;     // ไม่มีทั้งคู่ = ไม่ใช่บริการกลุ่มนี้
-                o['ADP ' + rule.adp.join('/')] = skip ? 'ไม่ต้องตรวจ' : (hasThisAdp ? 'มี' : 'ไม่มี');
-                o['ICD9 ' + rule.icd9]        = skip ? 'ไม่ต้องตรวจ' : (hasThisIcd ? 'มี' : 'ไม่มี');
+            conv.forEach(c => {
+                o[palConvAdpLabel(c.rule)] = !c.active ? 'ไม่ต้องตรวจ'
+                    : (c.needChange ? 'ต้องเปลี่ยนเป็น ' + c.rule.to : 'เปลี่ยนแล้ว');
+                o[palConvIcdLabel(c.rule)] = !c.active ? 'ไม่ต้องตรวจ' : (c.icd ? 'มี' : 'ไม่มี');
             });
+            o['ADP ' + PAL_REQ_ADP] = missReq ? 'ไม่มี' : 'มี';
+            o['วันที่ LMP (opdscreen)'] = noLmp ? (hasLmp ? 'ไม่มี' : 'ไม่มีคอลัมน์นี้') : r['วันที่ LMP (opdscreen)'];
+            o['ยา MORPHINE (M0001-M0015)'] = Y(r.f_mor) ? 'มี' : 'ไม่มี';
             o['ICD10 ในวิสิต'] = r['ICD10 ในวิสิต'];
             o['ICD9 ในวิสิต'] = r['ICD9 ในวิสิต'];
             o['ADP ที่ต้องตัด'] = r['ADP ที่ต้องตัด'];
@@ -10574,7 +13114,10 @@ ${flagCols}
             o['_bad'] = [].concat(
                 missAdp.map(c => 'ADP ' + c),
                 missDx.map(c => 'วินิจฉัย ' + c),
-                missCond.map(rule => rule.need === 'icd9' ? 'ICD9 ' + rule.icd9 : 'ADP ' + rule.adp.join('/')),
+                conv.filter(c => c.needChange).map(c => palConvAdpLabel(c.rule)),
+                conv.filter(c => c.needIcd).map(c => palConvIcdLabel(c.rule)),
+                missReq ? ['ADP ' + PAL_REQ_ADP] : [],
+                noLmp ? ['วันที่ LMP (opdscreen)'] : [],
                 bad ? ['ADP ที่ต้องตัด'] : []);
             return o;
         });
@@ -10582,10 +13125,13 @@ ${flagCols}
         const needFix    = rows.filter(r => r['ต้องเพิ่ม'] === 'Y').length;
         const needCut    = rows.filter(r => r['ต้องตัด'] === 'Y').length;
         const incomplete = rows.filter(r => r['สถานะ'] === 'ไม่สมบูรณ์').length;
+        const noLmpCount = rows.filter(r => r['วันที่ LMP (opdscreen)'] === 'ไม่มี').length;
 
         res.json({
             success: true, data: rows, count: rows.length,
             needFix, needCut, incomplete, cuttable: !!needCut,
+            noLmp: noLmpCount,
+            lmpSource: hasLmp ? ('opdscreen.' + PAL_LMP_COL) : 'ไม่พบคอลัมน์ในฐานข้อมูลนี้',
             pttypeUsed: 'UCS/WEL'
         });
     } catch (error) {
@@ -10596,10 +13142,15 @@ ${flagCols}
 
 
 // ============================================================================
-// ประคับประคอง — Tools เติมสิ่งที่ขาดให้วิสิตที่เลือก
-//   - ADP 55911 / Cons01 ที่ขาด           -> opitemrece
-//   - วินิจฉัย Z515 / Z718 ที่ขาด          -> ovstdiag
-//   - ICD9 ตามเงื่อนไขที่ผูกกับ ADP ที่พบ  -> ovstdiag
+// ประคับประคอง — Tools ทำให้วิสิตที่เลือกตามลำดับ 1-5
+//   ลำดับ 1  ADP Cons01 / Eva001 ที่ขาด           -> เพิ่มลง opitemrece
+//   ลำดับ 2  วินิจฉัย Z515 / Z718 ที่ขาด           -> เพิ่มลง ovstdiag
+//   ลำดับ 3  พบ ADP 52321           -> เปลี่ยน icode เป็นรายการของ PALOC
+//            และถ้าไม่มี ICD9 9396           -> เพิ่มลง ovstdiag
+//   ลำดับ 4  พบ ADP 55811 / 55812   -> เปลี่ยน icode เป็นรายการของ PALDS
+//            และถ้าไม่มี ICD9 9357 หรือ 9356 -> เพิ่ม 9357 ลง ovstdiag
+//   ลำดับ 5  ADP 30001 ที่ขาด                     -> เพิ่มลง opitemrece
+//            ส่วน LMP ต้องกรอกวันที่เอง ใช้ปุ่มบันทึก LMP แยก
 // คำนวณใหม่ฝั่ง server ทุกครั้ง ไม่เชื่อค่าที่ส่งมาจากหน้าเว็บ
 // เช็คซ้ำก่อนเขียนทุกรายการ ถ้ามีอยู่แล้วจะข้าม
 // ============================================================================
@@ -10629,13 +13180,18 @@ app.post('/api/add-feeschedule-palliative-missing', async (req, res) => {
             const [r] = await conn.execute(sql, params || []);
             return r;
         };
+        const qn = async (sql, params) => {
+            if (isPg) return (await conn.query(sql, params || [])).rowCount || 0;
+            const [r] = await conn.execute(sql, params || []);
+            return r.affectedRows || 0;
+        };
 
-        let addedDiag = 0, addedItem = 0, skipped = 0, failed = 0;
+        let addedDiag = 0, addedItem = 0, changedItem = 0, skipped = 0, failed = 0;
         const errors = [], results = [];
 
         try {
             for (const vn of vns) {
-                const detail = { vn: vn, diag: [], item: [], skip: [], error: null };
+                const detail = { vn: vn, added: [], diag: [], item: [], chg: [], skip: [], error: null };
                 try {
                     const ov = await q(`SELECT vn, hn, vstdate, vsttime, doctor, pttype FROM ovst WHERE vn = ${P(1)}`, [vn]);
                     if (!ov.length) { detail.error = 'ไม่พบวิสิตนี้'; failed++; results.push(detail); continue; }
@@ -10665,6 +13221,7 @@ app.post('/api/add-feeschedule-palliative-missing', async (req, res) => {
                                 [v.vn, code, v.hn, v.vstdate, v.vsttime, v.doctor, v.doctor]);
                         }
                         detail.diag.push(code);
+                        detail.added.push(what + ' ' + code);
                         addedDiag++;
                     };
 
@@ -10677,9 +13234,9 @@ app.post('/api/add-feeschedule-palliative-missing', async (req, res) => {
 
                         const items = await q(
                             `SELECT icode, name, price, income FROM nondrugitems
-                             WHERE nhso_adp_code = ${P(1)} AND istatus = '1' ORDER BY icode`, [code]);
+                             WHERE nhso_adp_code = ${P(1)} AND istatus = 'Y' ORDER BY icode`, [code]);
                         if (!items.length) {
-                            detail.skip.push(`ไม่พบรายการ ADP ${code} ที่เปิดใช้งาน (istatus='1')`);
+                            detail.skip.push(`ไม่พบรายการ ADP ${code} ที่เปิดใช้งาน (istatus='Y')`);
                             skipped++;
                             return;
                         }
@@ -10696,48 +13253,85 @@ app.post('/api/add-feeschedule-palliative-missing', async (req, res) => {
                         const marks = cols.map((_, i) => isPg ? `$${i + 1}` : '?').join(',');
                         await q(`INSERT INTO opitemrece (${cols.join(',')}) VALUES (${marks})`, vals);
                         detail.item.push('ADP ' + code + ' icode ' + it.icode + ' ราคา ' + price);
+                        detail.added.push('ADP ' + code + ' ลง opitemrece');
                         addedItem++;
                     };
 
-                    // ลำดับที่ 3 — ADP ที่ต้องมีครบคู่
+                    // ---- เปลี่ยนรหัสค่าใช้จ่ายจากรหัสเดิมเป็นรหัสใหม่ (ลำดับ 3-4) ----
+                    // เปลี่ยนที่ icode ของ opitemrece ให้ชี้ไปรายการของรหัสใหม่
+                    // จำนวนกับราคาที่คีย์ไว้คงเดิม เปลี่ยนแค่ว่ารายการนี้คือรหัสอะไร
+                    const convAdp = async (rule) => {
+                        const fromMarks = rule.from.map((_, i) => P(i + 2)).join(',');
+                        const hit = await q(
+                            `SELECT DISTINCT n.nhso_adp_code AS code
+                               FROM opitemrece o JOIN nondrugitems n ON n.icode = o.icode
+                              WHERE o.vn = ${P(1)} AND n.nhso_adp_code IN (${fromMarks})`,
+                            [vn].concat(rule.from));
+                        if (!hit.length) return false;   // ไม่มีรหัสเดิม ไม่ต้องเปลี่ยน
+
+                        const tgt = await q(
+                            `SELECT icode, income FROM nondrugitems
+                              WHERE nhso_adp_code = ${P(1)} AND istatus = 'Y' ORDER BY icode`, [rule.to]);
+                        if (!tgt.length) {
+                            detail.skip.push(`ยังไม่มีรายการ ADP ${rule.to} ที่เปิดใช้งาน จึงเปลี่ยนรหัสให้ไม่ได้`);
+                            skipped++;
+                            return true;
+                        }
+                        const to = tgt[0];
+                        // เขียน income ของรายการใหม่ตามไปด้วย ให้หมวดค่าใช้จ่ายตรงกับรายการที่เปลี่ยนเป็น
+                        const setIncome = (oprCols.has('income') && to.income !== null && to.income !== undefined
+                                           && String(to.income) !== '');
+                        const n = await qn(
+                            `UPDATE opitemrece SET icode = ${P(1)}${setIncome ? `, income = ${P(2)}` : ''}
+                              WHERE vn = ${P(setIncome ? 3 : 2)}
+                                AND icode IN (SELECT icode FROM nondrugitems
+                                               WHERE nhso_adp_code IN (${rule.from.map((_, i) => P((setIncome ? 4 : 3) + i)).join(',')}))`,
+                            (setIncome ? [to.icode, to.income, vn] : [to.icode, vn]).concat(rule.from));
+                        if (n) {
+                            const names = hit.map(x => String(x.code || x.CODE).trim()).join('/');
+                            detail.chg.push('เปลี่ยน ADP ' + names + ' เป็น ' + rule.to + ' ' + n + ' รายการ');
+                            detail.added.push('เปลี่ยน ADP ' + names + ' เป็น ' + rule.to);
+                            changedItem += n;
+                        }
+                        return true;
+                    };
+
+                    // ลำดับที่ 1 — ADP ที่ต้องมีครบคู่
                     for (const code of PAL_ADP_PAIR) await addAdp(code);
-                    // ลำดับที่ 4 — วินิจฉัยที่ต้องมีครบคู่
+                    // ลำดับที่ 2 — วินิจฉัยที่ต้องมีครบคู่
                     for (const code of PAL_DX_PAIR) await addDx(code, 'วินิจฉัย');
 
-                    // ลำดับที่ 5 — คู่ ADP/ICD9 เติมเฉพาะฝั่งที่ขาด ไม่มีทั้งคู่ถือว่าไม่เกี่ยว
-                    for (const rule of PAL_COND_RULES) {
-                        const marks = rule.adp.map((_, i) => P(i + 2)).join(',');
-                        const hitAdp = await q(
+                    // ลำดับที่ 3-4 — เปลี่ยนรหัสแล้วเติม ICD9 ที่คู่กัน
+                    for (const rule of PAL_CONV_RULES) {
+                        const hadOld = await convAdp(rule);
+                        // ตรวจรหัสใหม่ด้วย เพราะวิสิตที่เปลี่ยนไปแล้วก็ยังต้องมี ICD9 คู่กัน
+                        const hasNew = await q(
                             `SELECT 1 AS x FROM opitemrece o JOIN nondrugitems n ON n.icode = o.icode
-                             WHERE o.vn = ${P(1)} AND n.nhso_adp_code IN (${marks})`, [vn].concat(rule.adp));
-                        // ICD9 อ่านทั้งสองที่ตามที่โปรแกรมนี้ใช้อยู่
+                              WHERE o.vn = ${P(1)} AND n.nhso_adp_code = ${P(2)}`, [vn, rule.to]);
+                        if (!hadOld && !hasNew.length) {
+                            detail.skip.push('ไม่มี ADP ' + rule.from.join('/') + ' หรือ ' + rule.to + ' จึงไม่ต้องตรวจ ICD9');
+                            continue;
+                        }
+                        // ICD9 อ่านทั้งสองที่ตามที่โปรแกรมนี้ใช้อยู่ มีตัวใดตัวหนึ่งก็ผ่าน
+                        const icdMarks = rule.icd9.map((_, i) => P(i + 2)).join(',');
                         let hitIcd = await q(
-                            `SELECT 1 AS x FROM ovstdiag WHERE vn = ${P(1)} AND icd10 = ${P(2)}`,
-                            [vn, rule.icd9]);
+                            `SELECT 1 AS x FROM ovstdiag WHERE vn = ${P(1)} AND icd10 IN (${icdMarks})`,
+                            [vn].concat(rule.icd9));
                         if (!hitIcd.length) {
                             hitIcd = await q(
-                                `SELECT 1 AS x FROM doctor_operation WHERE vn = ${P(1)} AND icd9 = ${P(2)}`,
-                                [vn, rule.icd9]);
+                                `SELECT 1 AS x FROM doctor_operation WHERE vn = ${P(1)} AND icd9 IN (${icdMarks})`,
+                                [vn].concat(rule.icd9));
                         }
-
-                        if (!hitAdp.length && !hitIcd.length) {
-                            detail.skip.push('ไม่มีทั้ง ADP ' + rule.adp.join('/') + ' และ ICD9 ' + rule.icd9 + ' จึงไม่ต้องเติม');
-                            continue;
-                        }
-                        if (hitAdp.length && hitIcd.length) {
-                            detail.skip.push('ADP ' + rule.adp.join('/') + ' คู่กับ ICD9 ' + rule.icd9 + ' ครบแล้ว');
+                        if (hitIcd.length) {
+                            detail.skip.push('ICD9 ' + rule.icd9.join('/') + ' มีอยู่แล้ว');
                             skipped++;
-                            continue;
-                        }
-                        if (!hitIcd.length) {
-                            await addDx(rule.icd9, 'ICD9');
                         } else {
-                            // มี ICD9 แล้วแต่ยังไม่มี ADP — เติมรหัสที่ผู้ใช้เลือกไว้ ถ้าไม่ได้เลือกใช้ค่าตั้งต้น
-                            const wanted = rule.pickKey && rule.adp.indexOf(cfg[rule.pickKey]) !== -1
-                                ? cfg[rule.pickKey] : rule.addAdp;
-                            await addAdp(wanted);
+                            await addDx(rule.addIcd9, 'ICD9');
                         }
                     }
+
+                    // ลำดับที่ 5 — ADP 30001 ส่วน LMP ต้องกรอกวันที่เอง
+                    await addAdp(PAL_REQ_ADP);
                 } catch (e) {
                     detail.error = e.message; failed++; errors.push(`${vn}: ${e.message}`);
                 }
@@ -10749,12 +13343,82 @@ app.post('/api/add-feeschedule-palliative-missing', async (req, res) => {
 
         res.json({
             success: true,
-            addedDiag, addedItem, skipped, failed, errors, results,
-            diagNoun: 'วินิจฉัย Z515/Z718 และ ICD9 ตามเงื่อนไข',
-            itemNoun: 'ADP 55911/Cons01'
+            addedDiag, addedItem, changedItem, skipped, failed, errors, results,
+            diagNoun: 'วินิจฉัย Z515/Z718 และ ICD9 ตามลำดับ 3-4',
+            itemNoun: 'ADP Cons01/Eva001/' + PAL_REQ_ADP,
+            changeNoun: 'เปลี่ยนรหัส ADP 52321→PALOC และ 55811/55812→PALDS'
         });
     } catch (error) {
         console.error('add-feeschedule-palliative-missing error:', error);
+        res.json({ success: false, error: error.message });
+    } finally {
+        unlock();
+    }
+});
+
+
+// ============================================================================
+// ประคับประคอง ลำดับที่ 5 — บันทึก LMP ให้วิสิตที่เลือก
+// ----------------------------------------------------------------------------
+// ผู้ใช้ระบุวันที่หนึ่งค่า แล้วอัพเดท opdscreen.lmp_date ของทุก vn ที่เลือก
+// วิสิตที่ยังไม่มีระเบียน opdscreen จะข้ามไป เพราะต้องคัดกรองในโปรแกรมก่อน
+// ============================================================================
+app.post('/api/update-feeschedule-palliative-lmp', async (req, res) => {
+    const unlock = await fsLockWrites();   // ต่อคิว กันสองคำขอเขียนพร้อมกัน
+    try {
+        const cfg = req.body;
+        const { host, port, database, user, password, type, vns, lmpDate } = cfg;
+        if (!vns || !vns.length) return res.json({ success: false, error: 'ไม่มีรายการที่เลือก' });
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(lmpDate || ''))) {
+            return res.json({ success: false, error: 'รูปแบบวันที่ไม่ถูกต้อง ต้องเป็น ปปปป-ดด-วว' });
+        }
+        if (!await fsHasColumn(cfg, 'opdscreen', PAL_LMP_COL)) {
+            return res.json({ success: false, error: 'ฐานข้อมูลนี้ไม่มีคอลัมน์ opdscreen.' + PAL_LMP_COL });
+        }
+
+        const isPg = type === 'postgresql';
+        const P = (n) => isPg ? `$${n}` : '?';
+
+        const conn = isPg
+            ? new PgClient({ host, port: parseInt(port), database, user, password, connectionTimeoutMillis: 60000 })
+            : await mysql.createConnection({ host, port, user, password, database, connectTimeout: 60000 });
+        if (isPg) await conn.connect();
+
+        const qn = async (sql, params) => {
+            if (isPg) return (await conn.query(sql, params || [])).rowCount || 0;
+            const [r] = await conn.execute(sql, params || []);
+            return r.affectedRows || 0;
+        };
+
+        let updated = 0, updatedRows = 0, skipped = 0, failed = 0;
+        const errors = [], results = [];
+
+        try {
+            for (const vn of vns) {
+                const detail = { vn: vn, added: [], skip: [], error: null };
+                try {
+                    const n = await qn(
+                        `UPDATE opdscreen SET ${PAL_LMP_COL} = ${P(1)} WHERE vn = ${P(2)}`, [lmpDate, vn]);
+                    if (n) {
+                        updated++; updatedRows += n;
+                        detail.added.push('บันทึก LMP = ' + lmpDate);
+                    } else {
+                        skipped++;
+                        detail.skip.push('ไม่พบระเบียน opdscreen ของวิสิตนี้ (ต้องคัดกรองในโปรแกรมก่อน)');
+                    }
+                } catch (e) {
+                    detail.error = e.message; failed++; errors.push(`${vn}: ${e.message}`);
+                }
+                results.push(detail);
+            }
+        } finally {
+            await conn.end();
+        }
+
+        res.json({ success: true, updated, updatedRows, deleted: updated, removedRows: updatedRows,
+                   skipped, failed, errors, results });
+    } catch (error) {
+        console.error('update-feeschedule-palliative-lmp error:', error);
         res.json({ success: false, error: error.message });
     } finally {
         unlock();
@@ -10828,6 +13492,8 @@ app.post('/api/get-feeschedule-hd', async (req, res) => {
             INNER JOIN patient pt ON pt.hn = ov.hn
             LEFT  JOIN pttype ptt ON ptt.pttype = ov.pttype
             WHERE ov.vstdate BETWEEN ${ph(1)} AND ${ph(2)}
+                -- ตัดวิสิตที่ Admit ออก (รับไว้นอนโรงพยาบาลแล้ว ไม่นับเป็นผู้ป่วยนอก)
+                AND COALESCE(ov.an, '') IN ('', '0')
                 -- ลำดับที่ 1 สิทธิ UCS / WEL
                 AND ov.pttype IN (
                     SELECT p2.pttype FROM pttype p2 WHERE p2.hipdata_code IN ('UCS','WEL')
@@ -10985,9 +13651,9 @@ app.post('/api/add-feeschedule-hd-missing', async (req, res) => {
                             }
                             const items = await q(
                                 `SELECT icode, name, price, income FROM nondrugitems
-                                 WHERE nhso_adp_code = ${P(1)} AND istatus = '1' ORDER BY icode`, [rule.adp]);
+                                 WHERE nhso_adp_code = ${P(1)} AND istatus = 'Y' ORDER BY icode`, [rule.adp]);
                             if (!items.length) {
-                                detail.skip.push(`ไม่พบรายการ ADP ${rule.adp} ที่เปิดใช้งาน (istatus='1')`);
+                                detail.skip.push(`ไม่พบรายการ ADP ${rule.adp} ที่เปิดใช้งาน (istatus='Y')`);
                                 skipped++;
                                 continue;
                             }
@@ -11163,7 +13829,7 @@ app.post('/api/delete-feeschedule-fp-adp', async (req, res) => {
 
 // ============================================================================
 // ER คุณภาพ — Tools เติมค่าใช้จ่าย ADP ER-EXT ให้วิสิตที่เลือก
-// เลือกรายการที่เปิดใช้งาน (istatus='1') qty=1 unitprice จากราคาของรายการ paidst='02'
+// เลือกรายการที่เปิดใช้งาน (istatus='Y') qty=1 unitprice จากราคาของรายการ paidst='02'
 // เช็คซ้ำก่อนทุกครั้ง ถ้ามีอยู่แล้วจะข้าม
 // ============================================================================
 app.post('/api/add-feeschedule-er-erext', async (req, res) => {
@@ -11211,9 +13877,9 @@ app.post('/api/add-feeschedule-er-erext', async (req, res) => {
 
                     const items = await q(
                         `SELECT icode, name, price, income FROM nondrugitems
-                         WHERE nhso_adp_code = 'ER-EXT' AND istatus = '1' ORDER BY icode`, []);
+                         WHERE nhso_adp_code = 'ER-EXT' AND istatus = 'Y' ORDER BY icode`, []);
                     if (!items.length) {
-                        detail.skip = "ไม่พบรายการ ADP ER-EXT ที่เปิดใช้งาน (istatus='1')";
+                        detail.skip = "ไม่พบรายการ ADP ER-EXT ที่เปิดใช้งาน (istatus='Y')";
                         skipped++; results.push(detail); continue;
                     }
                     const it = items[0];

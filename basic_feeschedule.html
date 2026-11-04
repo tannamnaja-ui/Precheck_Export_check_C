@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <script src="api_guard.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ข้อมูลพื้นฐาน Fee Schedule</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        * { box-sizing: border-box; }
+
+        .full-width-container {
+            width: 100%;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 50%, #90caf9 100%);
+            padding: 20px;
+        }
+
+        .main-layout {
+            display: flex;
+            gap: 20px;
+            min-height: calc(100vh - 140px);
+        }
+
+        /* Left Sidebar 20% */
+        .left-sidebar {
+            width: 20%;
+            min-width: 200px;
+            background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 4px 16px rgba(66,165,245,0.15);
+            border: 1px solid #e3f2fd;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-title {
+            color: #1565c0;
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #e3f2fd;
+        }
+
+        .file-menu-item {
+            padding: 11px 14px;
+            margin-bottom: 6px;
+            background: #f5f9ff;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            border-left: 3px solid transparent;
+            font-size: 16.8px;
+            font-weight: 600;
+            color: #1565c0;
+        }
+
+        .file-menu-item:hover {
+            background: #e3f2fd;
+            border-left-color: #42a5f5;
+            transform: translateX(4px);
+        }
+
+        .file-menu-item.active {
+            background: linear-gradient(135deg, #42a5f5 0%, #2196f3 100%);
+            color: white;
+            border-left-color: #1976d2;
+        }
+
+        .file-menu-item-sub {
+            font-size: 14.4px;
+            opacity: 0.75;
+            margin-top: 2px;
+        }
+
+        /* Right Content 80% */
+        .right-content {
+            width: 80%;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+            padding: 20px 28px;
+            border-radius: 15px;
+            box-shadow: 0 4px 16px rgba(66,165,245,0.15);
+            border: 1px solid #e3f2fd;
+        }
+
+        .top-bar h1 {
+            color: #1565c0;
+            font-size: 22px;
+            margin: 0;
+            font-weight: 700;
+        }
+
+        .btn-home {
+            padding: 10px 22px;
+            background: linear-gradient(135deg, #42a5f5 0%, #2196f3 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 12px rgba(33,150,243,0.3);
+        }
+
+        .btn-home:hover {
+            background: linear-gradient(135deg, #1e88e5 0%, #1976d2 100%);
+            transform: translateY(-2px);
+        }
+
+        /* Toolbar */
+        .toolbar {
+            background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+            padding: 16px 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 16px rgba(66,165,245,0.15);
+            border: 1px solid #e3f2fd;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .btn-load {
+            padding: 10px 24px;
+            background: linear-gradient(135deg, #42a5f5 0%, #2196f3 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 12px rgba(33,150,243,0.3);
+            white-space: nowrap;
+        }
+
+        .btn-load:hover {
+            background: linear-gradient(135deg, #1e88e5 0%, #1976d2 100%);
+            transform: translateY(-2px);
+        }
+
+        .show-errors-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            color: #c62828;
+            font-weight: 700;
+            white-space: nowrap;
+            user-select: none;
+        }
+
+        .show-errors-label input[type="checkbox"] {
+            width: 17px;
+            height: 17px;
+            cursor: pointer;
+            accent-color: #c62828;
+        }
+
+        /* Dashboard stats */
+        /* กล่องสถิติ — เรียงบรรทัดเดียว ไอคอน | ชื่อ | ตัวเลข */
+        .dashboard-stats {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: 10px;
+        }
+
+        .stat-card {
+            flex: 1 1 0;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+            padding: 10px 14px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(66,165,245,0.13);
+            border: 1px solid #e3f2fd;
+            text-align: left;
+            transition: box-shadow 0.2s;
+        }
+
+        .stat-card:hover { box-shadow: 0 4px 14px rgba(66,165,245,0.25); }
+        .stat-card.total  { border-left: 4px solid #42a5f5; }
+        .stat-card.pass   { border-left: 4px solid #4caf50; }
+        .stat-card.passed { border-left: 4px solid #4caf50; }
+        .stat-card.fail   { border-left: 4px solid #ff9800; }
+        .stat-card.needfix{ border-left: 4px solid #ff9800; }
+
+        .stat-icon  { font-size: 20px; margin: 0; line-height: 1; flex: 0 0 auto; }
+        /* ชื่อยาวให้ตัดด้วย ... แทนการดันกล่องให้สูงขึ้น */
+        .stat-label { font-size: 12px; color: #546e7a; margin: 0; font-weight: 500;
+            flex: 1 1 auto; min-width: 0; line-height: 1.25;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .stat-value { font-size: 22px; font-weight: 700; color: #1565c0;
+            margin: 0 0 0 auto; flex: 0 0 auto; line-height: 1; }
+
+        /* จอแคบมากค่อยยอมให้ตกบรรทัด ไม่งั้นตัวเลขจะล้นกล่อง */
+        @media (max-width: 900px) {
+            .dashboard-stats { flex-wrap: wrap; }
+            .stat-card { flex: 1 1 200px; }
+        }
+        .stat-value.green  { color: #4caf50; }
+        .stat-value.orange { color: #ff9800; }
+
+        /* Content Area */
+        .content-area {
+            background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+            border-radius: 15px;
+            padding: 24px;
+            box-shadow: 0 4px 16px rgba(66,165,245,0.15);
+            border: 1px solid #e3f2fd;
+            flex: 1;
+        }
+
+        .welcome-message { text-align: center; color: #546e7a; padding: 40px 20px; }
+        .welcome-message h2 { color: #1565c0; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+<div class="full-width-container">
+
+    <!-- Top Bar -->
+    <div class="top-bar" style="margin-bottom:16px;">
+        <h1>📋 ข้อมูลพื้นฐาน Fee Schedule</h1>
+        <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+            <button class="btn-home" onclick="window.location.href='index_basic.html'">← กลับหน้าข้อมูลพื้นฐาน</button>
+        </div>
+    </div>
+
+    <!-- Main Layout -->
+    <div class="main-layout">
+
+        <!-- Left Sidebar -->
+        <div class="left-sidebar">
+            <div class="sidebar-title">📁 รายการตรวจสอบ</div>
+
+            <div class="file-menu-item active" data-menu="fs_dept" onclick="switchMenu('fs_dept')">
+                ผูก feeschedule กับห้องตรวจ
+                <div class="file-menu-item-sub">Fee Schedule ↔ ห้องตรวจ</div>
+            </div>
+
+            <div class="file-menu-item" data-menu="by_dept" onclick="switchMenu('by_dept')">
+                แสดงห้องตรวจที่มีผูก feeschedule
+                <div class="file-menu-item-sub">ดูอย่างเดียว — รายห้องตรวจ</div>
+            </div>
+
+            <div class="file-menu-item" data-menu="adp_check" onclick="switchMenu('adp_check')">
+                ตรวจสอบ ADP ของแต่ละกองทุน
+                <div class="file-menu-item-sub">เทียบกับ nondrugitems</div>
+            </div>
+        </div>
+
+        <!-- Right Content -->
+        <div class="right-content">
+
+            <div class="toolbar" id="toolbar-fs">
+                <input id="fs-search" type="text" placeholder="🔍 ค้นหากองทุน..." oninput="renderFsDept()"
+                    style="flex:1; min-width:180px; padding:10px 14px; border:2px solid #e3f2fd; border-radius:8px; font-size:14px; outline:none;">
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; color:#e65100; font-weight:700; white-space:nowrap; user-select:none;">
+                    <input type="checkbox" id="fs-only-unset" onchange="renderFsDept()" style="width:17px; height:17px; cursor:pointer; accent-color:#e65100;">
+                    <span>แสดงเฉพาะกองทุนที่ยังไม่ได้ผูก</span>
+                </label>
+                <button onclick="saveFsDept()" style="padding:10px 22px; background:linear-gradient(135deg,#1976d2,#1565c0); color:white; border:none; border-radius:8px; cursor:pointer; font-size:14px; font-weight:700; white-space:nowrap;">💾 บันทึก</button>
+            </div>
+
+            <div class="toolbar" id="toolbar-dept" style="display:none;">
+                <input id="dept-view-search" type="text" placeholder="🔍 ค้นหาห้องตรวจ..." oninput="renderByDept()"
+                    style="flex:1; min-width:180px; padding:10px 14px; border:2px solid #e3f2fd; border-radius:8px; font-size:14px; outline:none;">
+                <span style="font-size:13px; color:#546e7a; white-space:nowrap;">👁️ หน้านี้ดูอย่างเดียว แก้ไขที่เมนูแรก</span>
+            </div>
+
+            <div class="toolbar" id="toolbar-adp" style="display:none;">
+                <input id="adp-search" type="text" placeholder="🔍 ค้นหากองทุน หรือรหัส ADP..." oninput="renderAdpCheck()"
+                    style="flex:1; min-width:180px; padding:10px 14px; border:2px solid #e3f2fd; border-radius:8px; font-size:14px; outline:none;">
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; color:#c62828; font-weight:700; white-space:nowrap; user-select:none;">
+                    <input type="checkbox" id="adp-only-missing" onchange="renderAdpCheck()" style="width:17px; height:17px; cursor:pointer; accent-color:#c62828;">
+                    <span>แสดงเฉพาะที่ต้องแก้ไข</span>
+                </label>
+                <button onclick="loadAdpCheck()" style="padding:10px 22px; background:linear-gradient(135deg,#1976d2,#1565c0); color:white; border:none; border-radius:8px; cursor:pointer; font-size:14px; font-weight:700; white-space:nowrap;">🔄 ตรวจใหม่</button>
+            </div>
+
+            <!-- Statistics -->
+            <div class="dashboard-stats" id="stats-fs">
+                <div class="stat-card total">
+                    <div class="stat-icon">📋</div>
+                    <div class="stat-label">กองทุนทั้งหมด</div>
+                    <div class="stat-value" id="stat-total">0</div>
+                </div>
+                <div class="stat-card pass">
+                    <div class="stat-icon">✅</div>
+                    <div class="stat-label">ผูกห้องตรวจแล้ว</div>
+                    <div class="stat-value" id="stat-set">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">🚫</div>
+                    <div class="stat-label">ไม่มีบริการนี้ใน รพ.</div>
+                    <div class="stat-value" id="stat-na">0</div>
+                </div>
+                <div class="stat-card fail">
+                    <div class="stat-icon">⚠️</div>
+                    <div class="stat-label">ยังไม่ได้ผูก</div>
+                    <div class="stat-value" id="stat-unset">0</div>
+                </div>
+            </div>
+
+            <div class="dashboard-stats" id="stats-dept" style="display:none;">
+                <div class="stat-card total">
+                    <div class="stat-icon">🏥</div>
+                    <div class="stat-label">ห้องตรวจที่มีการผูก</div>
+                    <div class="stat-value" id="stat-dept-count">0</div>
+                </div>
+                <div class="stat-card pass">
+                    <div class="stat-icon">🔗</div>
+                    <div class="stat-label">รายการที่ผูกทั้งหมด</div>
+                    <div class="stat-value" id="stat-link-count">0</div>
+                </div>
+            </div>
+
+            <div class="dashboard-stats" id="stats-adp" style="display:none;">
+                <div class="stat-card total">
+                    <div class="stat-icon">🏷️</div>
+                    <div class="stat-label">รหัส ADP ที่ต้องมี</div>
+                    <div class="stat-value" id="stat-adp-total">0</div>
+                </div>
+                <div class="stat-card pass">
+                    <div class="stat-icon">✅</div>
+                    <div class="stat-label">มีแล้ว</div>
+                    <div class="stat-value" id="stat-adp-ok">0</div>
+                </div>
+                <div class="stat-card fail">
+                    <div class="stat-icon">⚠️</div>
+                    <div class="stat-label">ยังไม่มี</div>
+                    <div class="stat-value" id="stat-adp-missing">0</div>
+                </div>
+                <div class="stat-card" style="border-left:4px solid #e65100;">
+                    <div class="stat-icon">🟠</div>
+                    <div class="stat-label">มีแต่ยังไม่เปิดใช้งาน</div>
+                    <div class="stat-value" id="stat-adp-off" style="color:#e65100;">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">📋</div>
+                    <div class="stat-label">กองทุนที่ยังไม่ครบ</div>
+                    <div class="stat-value" id="stat-adp-fund">0</div>
+                </div>
+            </div>
+
+            <div class="content-area" id="content-area">
+                <div class="welcome-message"><h2>⏳ กำลังโหลด...</h2></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal เลือกห้องตรวจ -->
+<div id="dep-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center;">
+    <div style="background:white; border-radius:16px; width:560px; max-width:95vw; max-height:85vh; display:flex; flex-direction:column; box-shadow:0 20px 60px rgba(0,0,0,0.3);">
+        <div style="padding:20px 24px; border-bottom:2px solid #e3f2fd; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+            <div>
+                <div style="font-size:18px; font-weight:700; color:#1565c0;">🏥 เลือกห้องตรวจ</div>
+                <div id="dep-modal-fund" style="font-size:13px; color:#546e7a; margin-top:4px;"></div>
+            </div>
+            <button onclick="closeDepModal()" style="background:none; border:none; font-size:22px; cursor:pointer; color:#9e9e9e; line-height:1;">✕</button>
+        </div>
+        <div style="padding:12px 24px; border-bottom:1px solid #f0f0f0; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <input id="dep-search" type="text" placeholder="🔍 ค้นหาห้องตรวจ..." oninput="renderDepList()"
+                style="flex:1; min-width:150px; padding:8px 12px; border:2px solid #e3f2fd; border-radius:8px; font-size:14px; outline:none;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; color:#546e7a; cursor:pointer; white-space:nowrap;">
+                <input type="checkbox" id="dep-select-all" onchange="toggleDepAll()" style="width:15px; height:15px; cursor:pointer;">
+                เลือกทั้งหมด
+            </label>
+        </div>
+        <div id="dep-list" style="flex:1; overflow-y:auto; padding:8px 24px;"></div>
+        <div style="padding:16px 24px; border-top:2px solid #e3f2fd; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+            <span id="dep-count" style="font-size:13px; color:#546e7a; font-weight:600;"></span>
+            <div style="display:flex; gap:10px;">
+                <button onclick="closeDepModal()" style="padding:10px 20px; background:#f5f5f5; color:#546e7a; border:none; border-radius:8px; cursor:pointer; font-size:14px; font-weight:600;">ยกเลิก</button>
+                <button onclick="applyDepModal()" style="padding:10px 24px; background:linear-gradient(135deg,#1976d2,#1565c0); color:white; border:none; border-radius:8px; cursor:pointer; font-size:14px; font-weight:700;">ตกลง</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+window.API_BASE = window.API_BASE || '';
+
+// รายชื่อกองทุนชุดเดียวกับหน้า fund_feeschedule.html
+// เพิ่มกองทุนใหม่ที่หน้านั้นแล้ว ต้องมาเพิ่มตรงนี้ด้วย
+const FS_FUNDS = [
+    { key: 'mammogram', title: '🎗️ กองทุนบริการตรวจคัดกรองมะเร็งเต้านมด้วยเครื่องแมมโมแกรมและอัลตราซาวด์' },
+    { key: 'dental-anc', title: '🦷 กองทุนทันตกรรมในหญิงตั้งครรภ์' },
+    { key: 'iron-supplement', title: '💊 กองทุนบริการยาเม็ดเสริมธาตุเหล็ก' },
+    { key: 'fp-combined', title: '💊 ยาเม็ดคุมกำเนิดชนิดฮอร์โมนรวม' },
+    { key: 'fp-single', title: '💊 ยาเม็ดคุมกำเนิดชนิดฮอร์โมนเดี่ยว' },
+    { key: 'fp-emergency', title: '🚨 ยาเม็ดคุมกำเนิดฉุกเฉิน' },
+    { key: 'fp-injection', title: '💉 ยาฉีดคุมกำเนิดฉุกเฉิน' },
+    { key: 'fp-iud', title: '⭕ ใส่ห่วงอนามัย' },
+    { key: 'fp-implant-insert', title: '💇 ฝังยาคุมกำเนิด' },
+    { key: 'er-quality', title: '🚑 กองทุน ER คุณภาพ (สำหรับ รพ. ที่ไม่ได้ใช้หน้าจอ ER)' },
+    { key: 'postal-drug', title: '📮 กองทุนส่งยาทางไปรษณีย์' },
+    { key: 'hd-dialysis', title: '🩸 กองทุนฟอกเลือดด้วยเครื่องไตเทียม (HD)' },
+    { key: 'dm-remission', title: '🩸 กองทุน DM REMISSION' },
+    { key: 'opa-out-province', title: '🛣️ กองทุน OP Anywhere ต่างจังหวัด' },
+    { key: 'opa-in-province', title: '🏥 กองทุน OP Anywhere ในจังหวัด (นอก CUPs)' },
+    { key: 'ca-oral', title: '🦷 กองทุนบริการคัดกรองรอยโรคเสี่ยงมะเร็งช่องปาก (CA Oral Screening)' },
+    { key: 'fluoride-risk', title: '🦷 กองทุนการเคลือบฟลูออไรด์ (กลุ่มเสี่ยง)' },
+    { key: 'cbc-anemia', title: '🩸 กองทุนบริการคัดกรองโลหิตจางจากการขาดธาตุเหล็ก (CBC)' },
+    { key: 'dm-screen-12003', title: '🩺 กองทุนบริการคัดกรองเบาหวาน (ADP 12003)' },
+    { key: 'dm-screen-12004', title: '🩺 กองทุนบริการคัดกรองเบาหวาน (ADP 12004)' },
+    { key: 'brca', title: '🧬 บริการตรวจยีน BRCA1 BRCA2 (มะเร็งเต้านมความเสี่ยงสูงและญาติสายตรง)' },
+    { key: 'child-glasses', title: '👓 กองทุนแว่นตาเด็กที่มีสายตาผิดปกติ' },
+    { key: 'ca-cancer', title: '🎗️ กองทุน CA CANCER' },
+    { key: 'lithotripsy', title: '🪨 กองทุนสลายนิ่วในระบบทางเดินปัสสาวะ' },
+    { key: 'gdm', title: '🤰 กองทุนเบาหวานขณะตั้งครรภ์ (GDM)' },
+    { key: 'pdm', title: '🤰 กองทุนเบาหวานก่อนการตั้งครรภ์ (PDM)' },
+    { key: 't1dm', title: '💉 กองทุนเบาหวานอายุรกรรม เด็ก, ผู้ใหญ่ (T1DM)' },
+    { key: 'cgm', title: '📈 กองทุนตรวจวัดระดับน้ำตาลต่อเนื่อง (CGM)' },
+    { key: 'herbal-drug', title: '🌿 กองทุนยาสมุนไพร' },
+    { key: 'methadone', title: '💊 กองทุนค่าสารเมทาโดน (Methadone)' },
+    { key: 'telemedicine', title: '📱 กองทุนบริการแพทย์ทางไกล (Telemedicine)' },
+    { key: 'clopidogrel', title: '💊 กองทุนยา Clopidogrel' },
+    { key: 'out-lab', title: '🧪 กองทุนบริการเก็บสิ่งส่งตรวจ (Out Lab)' },
+    { key: 'acupuncture-stroke', title: '🪡 กองทุนบริการฝังเข็มร่วมกับกระตุ้นไฟฟ้า (ผู้ป่วยโรคหลอดเลือดสมอง)' },
+    { key: 'palliative', title: '🕊️ กองทุนบริการประคับประคอง (Palliative care)' },
+    { key: 'anc-visit', title: '🤰 กองทุนฝากครรภ์ (ANC)' },
+    { key: 'pregnancy-test', title: '🧪 กองทุนทดสอบการตั้งครรภ์' },
+    { key: 'fit-test', title: '🧫 กองทุนคัดกรองมะเร็งลำไส้ใหญ่และลำไส้ตรง (Fit test)' },
+    { key: 'pnc', title: '👶 กองทุนการตรวจหลังคลอด (PNC)' },
+    { key: 'unsafe-abortion', title: '🩹 กองทุนป้องกันการยุติการตั้งครรภ์ที่ไม่ปลอดภัย' },
+    { key: 'instrument', title: '🩺 กองทุน Instrument' },
+    { key: 'fp-implant-remove', title: '💇 ถอดยาฝังคุมกำเนิด' }
+];
+
+let DEPTS = [];        // [{depcode, department}] ห้องตรวจที่เปิดใช้งาน
+let FS_MAP = {};       // { fundKey: [depcode, ...] } ห้องตรวจที่ผูกไว้
+let FS_NA = {};        // { fundKey: true } กองทุนที่ รพ. ไม่มีบริการนี้
+let modalFund = null;  // กองทุนที่กำลังเปิด modal อยู่
+let modalPick = [];
+
+function getDatabaseConfig() {
+    const saved = localStorage.getItem('dbConnection');
+    if (!saved) return null;
+    return JSON.parse(saved);
+}
+
+function esc(v) {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function post(url, extra) {
+    const cfg = getDatabaseConfig() || {};
+    const body = Object.assign({
+        host: cfg.host, port: cfg.port, database: cfg.database,
+        user: cfg.user, password: cfg.password, type: cfg.type
+    }, extra || {});
+    return fetch(window.API_BASE + url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(r => r.json());
+}
+
+// สถานะของกองทุนหนึ่ง ๆ — ติ๊กห้องตรวจไว้ถือว่าผูกแล้วเสมอ
+function fundStatus(key) {
+    if ((FS_MAP[key] || []).length) return 'linked';
+    if (FS_NA[key]) return 'na';
+    return 'unset';
+}
+
+var STATUS_TEXT = {
+    unset:  'ยังไม่ได้ผูก',
+    na:     'ไม่มีบริการนี้ใน รพ.',
+    linked: 'ผูก feeschedule แล้ว'
+};
+var STATUS_COLOR = { unset: '#f44336', na: '#757575', linked: '#2e7d32' };
+
+// เปลี่ยนสถานะจากช่องตัวเลือก
+function setStatus(key, val) {
+    if (val === 'na') {
+        delete FS_MAP[key];      // ไม่มีบริการ ก็ไม่ควรมีห้องตรวจผูกค้างไว้
+        FS_NA[key] = true;
+    } else if (val === 'unset') {
+        delete FS_MAP[key];
+        delete FS_NA[key];
+    } else {
+        // เลือก 'ผูกแล้ว' เองไม่ได้ ต้องไปติ๊กห้องตรวจ
+        delete FS_NA[key];
+    }
+    renderFsDept();
+}
+
+function depName(code) {
+    const d = DEPTS.find(x => String(x.depcode) === String(code));
+    return d ? d.department : code;
+}
+
+// ---------------------------------------------------------------- โหลดข้อมูล
+async function loadFsDept() {
+    const area = document.getElementById('content-area');
+    if (!getDatabaseConfig()) {
+        area.innerHTML = '<div class="welcome-message"><h2>⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล</h2>' +
+            '<p>กรุณากลับหน้าหลักเพื่อเชื่อมต่อก่อน</p></div>';
+        return;
+    }
+    area.innerHTML = '<div class="welcome-message"><h2>⏳ กำลังโหลดรายชื่อห้องตรวจ...</h2><p>กรุณารอสักครู่</p></div>';
+    try {
+        const [dep, map] = await Promise.all([
+            post('/api/get-kskdepartment-list'),
+            post('/api/feeschedule-dept-map-get')
+        ]);
+        DEPTS = (dep && dep.success && Array.isArray(dep.data)) ? dep.data : [];
+        FS_MAP = (map && map.success && map.map) ? map.map : {};
+        FS_NA = {};
+        if (map && map.success && Array.isArray(map.na)) map.na.forEach(function (k) { FS_NA[k] = true; });
+        if (!DEPTS.length) {
+            area.innerHTML = '<div class="welcome-message"><h2>ไม่มีข้อมูล</h2>' +
+                '<p>ไม่พบห้องตรวจที่เปิดใช้งาน (kskdepartment ที่ depcode_active = Y)</p></div>';
+            return;
+        }
+        if (currentMenu === 'by_dept') renderByDept();
+        else if (currentMenu === 'adp_check') loadAdpCheck();
+        else renderFsDept();
+    } catch (e) {
+        area.innerHTML = '<div class="welcome-message"><h2>❌ เชื่อมต่อ API ไม่ได้</h2><p>' + esc(e.message) + '</p></div>';
+    }
+}
+
+// ---------------------------------------------------------------- ตารางหลัก
+function renderFsDept() {
+    const area = document.getElementById('content-area');
+    const kw = (document.getElementById('fs-search').value || '').trim().toLowerCase();
+    const onlyUnset = document.getElementById('fs-only-unset').checked;
+
+    const total = FS_FUNDS.length;
+    const setCount = FS_FUNDS.filter(f => fundStatus(f.key) === 'linked').length;
+    const naCount = FS_FUNDS.filter(f => fundStatus(f.key) === 'na').length;
+    document.getElementById('stat-total').textContent = total.toLocaleString();
+    document.getElementById('stat-set').textContent = setCount.toLocaleString();
+    document.getElementById('stat-na').textContent = naCount.toLocaleString();
+    document.getElementById('stat-unset').textContent = (total - setCount - naCount).toLocaleString();
+
+    let list = FS_FUNDS;
+    if (onlyUnset) list = list.filter(f => fundStatus(f.key) === 'unset');
+    if (kw) list = list.filter(f => (f.title + ' ' + f.key).toLowerCase().indexOf(kw) >= 0);
+
+    if (!list.length) {
+        area.innerHTML = '<div class="welcome-message"><h2>ไม่มีข้อมูล</h2><p>ไม่พบกองทุนที่ตรงกับเงื่อนไข</p></div>';
+        return;
+    }
+
+    const rows = list.map((f, i) => {
+        const deps = FS_MAP[f.key] || [];
+        const st = fundStatus(f.key);
+        // 'ผูกแล้ว' เป็นสถานะที่ระบบตั้งให้เอง เลือกจากช่องนี้ไม่ได้
+        const sel = '<select onchange="setStatus(\'' + f.key + '\', this.value)" ' +
+            'style="padding:6px 10px; border:2px solid #e3f2fd; border-radius:7px; font-size:13px; ' +
+            'font-weight:600; cursor:pointer; outline:none; color:' + STATUS_COLOR[st] + ';">' +
+            ['unset', 'na', 'linked'].map(function (v) {
+                return '<option value="' + v + '"' +
+                    (v === st ? ' selected' : '') +
+                    (v === 'linked' && st !== 'linked' ? ' disabled' : '') +
+                    '>' + STATUS_TEXT[v] + '</option>';
+            }).join('') + '</select>';
+        const chips = deps.length
+            ? '<div style="margin-top:6px;">' + deps.map(d => '<span style="display:inline-block; background:#e3f2fd; color:#1565c0; border-radius:12px; ' +
+                'padding:3px 10px; margin:2px 4px 2px 0; font-size:12px; font-weight:600; white-space:nowrap;">' +
+                esc(depName(d)) + '</span>').join('') + '</div>'
+            : '';
+        return '<tr>' +
+            '<td style="padding:8px; border:1px solid #e3f2fd; text-align:center;">' + (i + 1) + '</td>' +
+            '<td style="padding:8px; border:1px solid #e3f2fd;">' + esc(f.title) + '</td>' +
+            '<td style="padding:8px; border:1px solid #e3f2fd;">' + sel + chips + '</td>' +
+            '<td style="padding:8px; border:1px solid #e3f2fd; text-align:center; white-space:nowrap;">' +
+                '<button onclick="openDepModal(\'' + f.key + '\')" ' +
+                'style="padding:6px 14px; background:linear-gradient(135deg,#42a5f5,#1976d2); color:white; border:none; ' +
+                'border-radius:6px; cursor:pointer; font-size:13px; font-weight:600;">เลือกห้องตรวจ</button>' +
+                (deps.length ? ' <button onclick="clearDep(\'' + f.key + '\')" ' +
+                'style="padding:6px 12px; background:#f5f5f5; color:#c62828; border:none; border-radius:6px; ' +
+                'cursor:pointer; font-size:13px; font-weight:600;">ล้าง</button>' : '') +
+            '</td></tr>';
+    }).join('');
+
+    area.innerHTML =
+        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">' +
+            '<h3 style="color:#1565c0; margin:0;">🏥 ผูก feeschedule กับห้องตรวจ (' + list.length.toLocaleString() + ' กองทุน)</h3>' +
+            '<span style="font-size:13px; color:#546e7a;">ค่าที่ตั้งถูกเก็บไว้ที่เซิร์ฟเวอร์ ตั้งเครื่องเดียวใช้ได้ทุกเครื่อง</span>' +
+        '</div>' +
+        '<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">' +
+        '<thead><tr style="background:linear-gradient(135deg,#42a5f5 0%,#2196f3 100%); color:white;">' +
+            '<th style="padding:10px 8px; border:1px solid #e3f2fd; width:60px;">ลำดับ</th>' +
+            '<th style="padding:10px 8px; border:1px solid #e3f2fd; text-align:left;">กองทุน</th>' +
+            '<th style="padding:10px 8px; border:1px solid #e3f2fd; text-align:left;">สถานะ / ห้องตรวจที่ผูกไว้</th>' +
+            '<th style="padding:10px 8px; border:1px solid #e3f2fd; width:210px;">จัดการ</th>' +
+        '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+
+function clearDep(key) {
+    delete FS_MAP[key];
+    renderFsDept();
+}
+
+// ---------------------------------------------------------------- modal
+function openDepModal(key) {
+    modalFund = key;
+    modalPick = (FS_MAP[key] || []).slice();
+    const f = FS_FUNDS.find(x => x.key === key);
+    document.getElementById('dep-modal-fund').textContent = f ? f.title : key;
+    document.getElementById('dep-search').value = '';
+    document.getElementById('dep-modal').style.display = 'flex';
+    renderDepList();
+}
+
+function closeDepModal() {
+    document.getElementById('dep-modal').style.display = 'none';
+    modalFund = null;
+}
+
+function renderDepList() {
+    const kw = (document.getElementById('dep-search').value || '').trim().toLowerCase();
+    const list = kw ? DEPTS.filter(d => (d.department + ' ' + d.depcode).toLowerCase().indexOf(kw) >= 0) : DEPTS;
+    document.getElementById('dep-list').innerHTML = list.map(d =>
+        '<label style="display:flex; align-items:center; gap:10px; padding:7px 4px; cursor:pointer; border-bottom:1px solid #f5f5f5;">' +
+            '<input type="checkbox" data-dep="' + esc(d.depcode) + '" ' +
+            (modalPick.indexOf(String(d.depcode)) >= 0 ? 'checked' : '') +
+            ' onchange="pickDep(this)" style="width:16px; height:16px; cursor:pointer;">' +
+            '<span style="font-size:14px; color:#37474f;">' + esc(d.department) +
+            ' <span style="color:#9e9e9e; font-size:12px;">(' + esc(d.depcode) + ')</span></span>' +
+        '</label>').join('') ||
+        '<div style="padding:20px; text-align:center; color:#9e9e9e;">ไม่พบห้องตรวจที่ค้นหา</div>';
+    updateDepCount();
+}
+
+function pickDep(cb) {
+    const code = String(cb.getAttribute('data-dep'));
+    const i = modalPick.indexOf(code);
+    if (cb.checked && i === -1) modalPick.push(code);
+    if (!cb.checked && i >= 0) modalPick.splice(i, 1);
+    updateDepCount();
+}
+
+function toggleDepAll() {
+    const on = document.getElementById('dep-select-all').checked;
+    document.querySelectorAll('#dep-list input[data-dep]').forEach(cb => {
+        cb.checked = on;
+        pickDep(cb);
+    });
+}
+
+function updateDepCount() {
+    document.getElementById('dep-count').textContent = 'เลือกแล้ว ' + modalPick.length + ' ห้อง';
+}
+
+function applyDepModal() {
+    if (modalFund) {
+        if (modalPick.length) {
+            FS_MAP[modalFund] = modalPick.slice();
+            delete FS_NA[modalFund];   // ติ๊กห้องตรวจแล้ว ถือว่ามีบริการนี้
+        } else {
+            delete FS_MAP[modalFund];
+        }
+    }
+    closeDepModal();
+    renderFsDept();
+}
+
+// ---------------------------------------------------------------- บันทึก
+async function saveFsDept() {
+    try {
+        const r = await post('/api/feeschedule-dept-map-save', { map: FS_MAP, na: Object.keys(FS_NA) });
+        if (r && r.success) {
+            FS_MAP = r.map || {};
+            FS_NA = {};
+            (r.na || []).forEach(function (k) { FS_NA[k] = true; });
+            if (currentMenu === 'by_dept') renderByDept(); else renderFsDept();
+            alert('✅ บันทึกแล้ว — ผูกห้องตรวจ ' + Object.keys(FS_MAP).length + ' กองทุน' +
+                  ' · ไม่มีบริการ ' + Object.keys(FS_NA).length + ' กองทุน');
+        } else {
+            alert('❌ บันทึกไม่สำเร็จ: ' + ((r && r.error) || 'ไม่ทราบสาเหตุ'));
+        }
+    } catch (e) {
+        alert('❌ บันทึกไม่สำเร็จ: ' + e.message);
+    }
+}
+
+/* ---------------------------------------------------------- สลับเมนูซ้าย */
+
+var currentMenu = 'fs_dept';
+var openDept = null;     // ห้องตรวจที่กำลังเปิดดูรายการอยู่
+
+function switchMenu(menu) {
+    currentMenu = menu;
+    openDept = null;
+    document.querySelectorAll('.file-menu-item').forEach(function (el) {
+        el.classList.toggle('active', el.getAttribute('data-menu') === menu);
+    });
+    var isFs = (menu === 'fs_dept');
+    var isDept = (menu === 'by_dept');
+    var isAdp = (menu === 'adp_check');
+    document.getElementById('toolbar-fs').style.display = isFs ? '' : 'none';
+    document.getElementById('toolbar-dept').style.display = isDept ? '' : 'none';
+    document.getElementById('toolbar-adp').style.display = isAdp ? '' : 'none';
+    document.getElementById('stats-fs').style.display = isFs ? '' : 'none';
+    document.getElementById('stats-dept').style.display = isDept ? '' : 'none';
+    document.getElementById('stats-adp').style.display = isAdp ? '' : 'none';
+    if (isFs) renderFsDept();
+    else if (isDept) renderByDept();
+    else loadAdpCheck();
+}
+
+/* ------------------------------------------- เมนู 2: ดูรายห้องตรวจ (อ่านอย่างเดียว) */
+
+// พลิกข้อมูลจาก กองทุน -> ห้องตรวจ  ให้เป็น ห้องตรวจ -> กองทุน
+function deptIndex() {
+    var idx = {};
+    FS_FUNDS.forEach(function (f) {
+        (FS_MAP[f.key] || []).forEach(function (d) {
+            (idx[d] = idx[d] || []).push(f);
+        });
+    });
+    return idx;
+}
+
+function renderByDept() {
+    var area = document.getElementById('content-area');
+    var idx = deptIndex();
+    var codes = Object.keys(idx);
+
+    var links = codes.reduce(function (a, c) { return a + idx[c].length; }, 0);
+    document.getElementById('stat-dept-count').textContent = codes.length.toLocaleString();
+    document.getElementById('stat-link-count').textContent = links.toLocaleString();
+
+    if (!codes.length) {
+        area.innerHTML = '<div class="welcome-message"><h2>ไม่มีข้อมูล</h2>' +
+            '<p>ยังไม่มีห้องตรวจไหนถูกผูกกับกองทุน Fee Schedule — ไปผูกได้ที่เมนู “ผูก feeschedule กับห้องตรวจ”</p></div>';
+        return;
+    }
+
+    // เปิดดูรายการของห้องใดห้องหนึ่งอยู่
+    if (openDept) {
+        var list = idx[openDept] || [];
+        area.innerHTML =
+            '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">' +
+                '<h3 style="color:#1565c0; margin:0;">🏥 ' + esc(depName(openDept)) +
+                    ' <span style="color:#9e9e9e; font-size:14px; font-weight:400;">(' + esc(openDept) + ')</span></h3>' +
+                '<button onclick="backToDeptList()" style="padding:8px 18px; background:#f5f5f5; color:#1565c0; border:none; ' +
+                    'border-radius:8px; cursor:pointer; font-size:14px; font-weight:700;">← กลับรายชื่อห้องตรวจ</button>' +
+            '</div>' +
+            '<div style="margin-bottom:12px; font-size:14px; color:#546e7a;">ห้องนี้ผูกไว้ ' + list.length + ' กองทุน</div>' +
+            '<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">' +
+            '<thead><tr style="background:linear-gradient(135deg,#42a5f5 0%,#2196f3 100%); color:white;">' +
+                '<th style="padding:10px 8px; border:1px solid #e3f2fd; width:60px;">ลำดับ</th>' +
+                '<th style="padding:10px 8px; border:1px solid #e3f2fd; text-align:left;">กองทุน</th>' +
+                '<th style="padding:10px 8px; border:1px solid #e3f2fd; text-align:left;">ห้องตรวจอื่นที่ผูกกองทุนเดียวกัน</th>' +
+            '</tr></thead><tbody>' +
+            list.map(function (f, i) {
+                var others = (FS_MAP[f.key] || []).filter(function (d) { return d !== openDept; });
+                var chips = others.length
+                    ? others.map(function (d) {
+                        return '<span style="display:inline-block; background:#eceff1; color:#546e7a; border-radius:12px; ' +
+                            'padding:3px 10px; margin:2px 4px 2px 0; font-size:12px; white-space:nowrap;">' + esc(depName(d)) + '</span>';
+                    }).join('')
+                    : '<span style="color:#9e9e9e;">—</span>';
+                return '<tr>' +
+                    '<td style="padding:8px; border:1px solid #e3f2fd; text-align:center;">' + (i + 1) + '</td>' +
+                    '<td style="padding:8px; border:1px solid #e3f2fd;">' + esc(f.title) + '</td>' +
+                    '<td style="padding:8px; border:1px solid #e3f2fd;">' + chips + '</td>' +
+                '</tr>';
+            }).join('') +
+            '</tbody></table></div>';
+        return;
+    }
+
+    // รายชื่อห้องตรวจ
+    var kw = (document.getElementById('dept-view-search').value || '').trim().toLowerCase();
+    var shown = codes.slice().sort(function (a, b) {
+        return depName(a).localeCompare(depName(b), 'th');
+    });
+    if (kw) shown = shown.filter(function (c) {
+        return (depName(c) + ' ' + c).toLowerCase().indexOf(kw) >= 0;
+    });
+
+    if (!shown.length) {
+        area.innerHTML = '<div class="welcome-message"><h2>ไม่มีข้อมูล</h2><p>ไม่พบห้องตรวจที่ค้นหา</p></div>';
+        return;
+    }
+
+    area.innerHTML =
+        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">' +
+            '<h3 style="color:#1565c0; margin:0;">🏥 ห้องตรวจที่มีผูก feeschedule (' + shown.length.toLocaleString() + ' ห้อง)</h3>' +
+            '<span style="font-size:13px; color:#546e7a;">กดที่ชื่อห้องเพื่อดูว่าผูกกองทุนอะไรไว้บ้าง</span>' +
+        '</div>' +
+        '<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">' +
+        '<thead><tr style="background:linear-gradient(135deg,#42a5f5 0%,#2196f3 100%); color:white;">' +
+            '<th style="padding:10px 8px; border:1px solid #e3f2fd; width:60px;">ลำดับ</th>' +
+            '<th style="padding:10px 8px; border:1px solid #e3f2fd; text-align:left;">ห้องตรวจ</th>' +
+            '<th style="padding:10px 8px; border:1px solid #e3f2fd; width:150px;">จำนวนกองทุน</th>' +
+            '<th style="padding:10px 8px; border:1px solid #e3f2fd; width:130px;">ดูรายการ</th>' +
+        '</tr></thead><tbody>' +
+        shown.map(function (c, i) {
+            return '<tr>' +
+                '<td style="padding:8px; border:1px solid #e3f2fd; text-align:center;">' + (i + 1) + '</td>' +
+                '<td style="padding:8px; border:1px solid #e3f2fd; cursor:pointer; color:#1565c0; font-weight:600;" ' +
+                    'onclick="openDeptDetail(\'' + c + '\')">' + esc(depName(c)) +
+                    ' <span style="color:#9e9e9e; font-weight:400;">(' + esc(c) + ')</span></td>' +
+                '<td style="padding:8px; border:1px solid #e3f2fd; text-align:center; font-weight:700; color:#2e7d32;">' +
+                    idx[c].length + '</td>' +
+                '<td style="padding:8px; border:1px solid #e3f2fd; text-align:center;">' +
+                    '<button onclick="openDeptDetail(\'' + c + '\')" style="padding:6px 14px; ' +
+                    'background:linear-gradient(135deg,#42a5f5,#1976d2); color:white; border:none; border-radius:6px; ' +
+                    'cursor:pointer; font-size:13px; font-weight:600;">ดูรายการ</button></td>' +
+            '</tr>';
+        }).join('') +
+        '</tbody></table></div>';
+}
+
+function openDeptDetail(code) { openDept = code; renderByDept(); }
+
+/* ------------------------------- เมนู 3: ตรวจสอบ ADP ของแต่ละกองทุน */
+
+var ADP_DATA = null;   // ผลตรวจจากเซิร์ฟเวอร์
+
+async function loadAdpCheck() {
+    var area = document.getElementById('content-area');
+    if (!getDatabaseConfig()) {
+        area.innerHTML = '<div class="welcome-message"><h2>⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล</h2>' +
+            '<p>กรุณากลับหน้าหลักเพื่อเชื่อมต่อก่อน</p></div>';
+        return;
+    }
+    area.innerHTML = '<div class="welcome-message"><h2>⏳ กำลังตรวจรหัส ADP...</h2><p>กรุณารอสักครู่</p></div>';
+    try {
+        var r = await post('/api/feeschedule-adp-check');
+        if (!r || !r.success) {
+            area.innerHTML = '<div class="welcome-message"><h2>❌ เกิดข้อผิดพลาด</h2><p>' +
+                esc((r && r.error) || '') + '</p></div>';
+            return;
+        }
+        ADP_DATA = r.data || [];
+        renderAdpCheck();
+    } catch (e) {
+        area.innerHTML = '<div class="welcome-message"><h2>❌ เชื่อมต่อ API ไม่ได้</h2><p>' + esc(e.message) + '</p></div>';
+    }
+}
+
+// แปลงกองทุนหนึ่ง ๆ ให้เป็นรายการ ADP ทีละบรรทัด
+function adpLines(f) {
+    var out = [];
+    (f.codes || []).forEach(function (c) {
+        var parts = [];
+        if (c.nondrug) parts.push('nondrugitems ' + c.nondrug + ' รายการ' +
+            (c.nondrugActive ? ' (เปิดใช้งาน ' + c.nondrugActive + ')' : ' (ปิดใช้งานทั้งหมด)'));
+        if (c.drug) parts.push('drugitems ' + c.drug + ' รายการ' +
+            (c.drugActive ? ' (เปิดใช้งาน ' + c.drugActive + ')' : ' (ปิดใช้งานทั้งหมด)'));
+        out.push({
+            code: c.code,
+            ok: c.ok,
+            inactive: !!c.inactive,   // มีรายการแล้วแต่ถูกปิดใช้งานไว้ทั้งหมด
+            where: parts.join(' · ')
+        });
+    });
+    (f.prefix || []).forEach(function (p) {
+        out.push({
+            code: p.prefix + '* (รหัสขึ้นต้นด้วย ' + p.prefix + ')',
+            ok: p.ok,
+            where: p.n ? ('nondrugitems ' + p.n + ' รายการ') : ''
+        });
+    });
+    return out;
+}
+
+function renderAdpCheck() {
+    var area = document.getElementById('content-area');
+    if (!ADP_DATA) { loadAdpCheck(); return; }
+
+    var kw = (document.getElementById('adp-search').value || '').trim().toLowerCase();
+    var onlyMissing = document.getElementById('adp-only-missing').checked;
+
+    // สถิติคิดจากข้อมูลทั้งหมด ไม่อิงตัวกรอง
+    var tot = 0, ok = 0, off = 0, badFund = 0;
+    ADP_DATA.forEach(function (f) {
+        var ls = adpLines(f);
+        tot += ls.length;
+        var good = ls.filter(function (x) { return x.ok; }).length;
+        ok += good;
+        off += ls.filter(function (x) { return x.ok && x.inactive; }).length;
+        if (ls.length && good < ls.length) badFund++;
+    });
+    document.getElementById('stat-adp-total').textContent = tot.toLocaleString();
+    document.getElementById('stat-adp-ok').textContent = ok.toLocaleString();
+    document.getElementById('stat-adp-missing').textContent = (tot - ok).toLocaleString();
+    document.getElementById('stat-adp-fund').textContent = badFund.toLocaleString();
+    var elOff = document.getElementById('stat-adp-off');
+    if (elOff) elOff.textContent = off.toLocaleString();
+
+    // ชื่อกองทุนเอาแบบเต็มจากรายการในหน้านี้ ถ้าไม่มีค่อยใช้ชื่อจากเซิร์ฟเวอร์
+    function titleOf(f) {
+        var hit = FS_FUNDS.filter(function (x) { return x.key === f.key; })[0];
+        return hit ? hit.title : f.name;
+    }
+
+    var list = ADP_DATA.map(function (f) {
+        return { f: f, title: titleOf(f), lines: adpLines(f) };
+    });
+    if (onlyMissing) {
+        list = list.map(function (g) {
+            // นับตัวที่ยังปิดใช้งานอยู่ว่าเป็นงานที่ต้องตามแก้เหมือนกัน
+            return { f: g.f, title: g.title, lines: g.lines.filter(function (x) { return !x.ok || x.inactive; }) };
+        }).filter(function (g) { return g.lines.length; });
+    }
+    if (kw) {
+        list = list.filter(function (g) {
+            if ((g.title + ' ' + g.f.name).toLowerCase().indexOf(kw) >= 0) return true;
+            return g.lines.some(function (x) { return x.code.toLowerCase().indexOf(kw) >= 0; });
+        });
+    }
+
+    if (!list.length) {
+        area.innerHTML = '<div class="welcome-message"><h2>ไม่มีข้อมูล</h2><p>ไม่พบรายการที่ตรงกับเงื่อนไข</p></div>';
+        return;
+    }
+
+    var rows = '';
+    var no = 0;
+    var first = true;   // กองทุนแรกไม่ต้องมีเส้นคั่นด้านบน
+    list.forEach(function (g) {
+        var miss = g.lines.filter(function (x) { return !x.ok; }).length;
+        // แถวหัวข้อกองทุน — ป้ายชื่อพอดีตัวอักษร ไม่ลากพื้นหลังเต็มแถว
+        // เส้นคั่นหนาด้านบน แยกกองทุนออกจากกันให้เห็นชัด (กองทุนแรกไม่ต้องมีเส้น)
+        var sep = first ? 'none' : '1px solid #cfd8dc';   // เส้นเทาบาง ๆ คั่นระหว่างกองทุน
+        first = false;
+        var statusChip = g.lines.length
+            ? '<span style="display:inline-block; margin-left:10px; ' +
+                  'font-size:12px; font-weight:700; ' +
+                  'color:' + (miss ? '#c62828' : '#2e7d32') + ';">' +
+                  (miss ? ('ยังไม่มี ' + miss + ' จาก ' + g.lines.length + ' รหัส') : ('ครบทั้ง ' + g.lines.length + ' รหัส')) +
+              '</span>'
+            : '<span style="display:inline-block; margin-left:10px; ' +
+                  'font-size:12px; color:#757575;">' + esc(g.f.note || 'ไม่ใช้รหัส ADP') + '</span>';
+        rows +=
+            '<tr>' +
+                '<td colspan="4" style="padding:14px 10px 7px; border:none; border-top:' + sep + ';">' +
+                    '<span style="display:inline-block; background:#e3f2fd; color:#0d47a1; font-weight:700; ' +
+                        'padding:5px 14px; border-radius:16px; font-size:14px;">' + esc(g.title) + '</span>' +
+                    statusChip +
+                '</td>' +
+            '</tr>';
+        // แถวย่อย ADP ทีละตัว
+        g.lines.forEach(function (x) {
+            no++;
+            var red = !x.ok;
+            // 3 สถานะ: ยังไม่มี (แดง) · มีแต่ยังไม่เปิดใช้งาน (ส้ม) · มีและเปิดใช้งานแล้ว (เขียว)
+            var off = !red && x.inactive;
+            var col = red ? '#c62828' : (off ? '#e65100' : '#2e7d32');
+            var label = red ? 'ยังไม่มี ADP CODE นี้'
+                            : (off ? 'มีแล้ว แต่ยังไม่เปิดใช้งาน' : 'มีแล้ว');
+            rows +=
+                '<tr>' +
+                    '<td style="padding:7px 6px; border:1px solid #e3f2fd; text-align:center; font-weight:700; color:' +
+                        (red || off ? col : '#9e9e9e') + ';">' + no + '</td>' +
+                    '<td style="padding:7px 10px; border:1px solid #e3f2fd; font-weight:700; white-space:nowrap; color:' +
+                        col + ';">' + label + '</td>' +
+                    '<td style="padding:7px 10px; border:1px solid #e3f2fd; font-family:monospace; font-size:14px; font-weight:700; color:' +
+                        col + ';">' + esc(x.code) + '</td>' +
+                    '<td style="padding:7px 10px; border:1px solid #e3f2fd; color:#546e7a; font-size:12px;">' +
+                        esc(x.where || '-') + '</td>' +
+                '</tr>';
+        });
+    });
+
+    area.innerHTML =
+        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">' +
+            '<h3 style="color:#1565c0; margin:0;">🏷️ ตรวจสอบ ADP ของแต่ละกองทุน</h3>' +
+            '<span style="font-size:13px; color:#546e7a;">เทียบรหัสกับตาราง nondrugitems (ยาเทียบกับ drugitems ด้วย)</span>' +
+        '</div>' +
+        '<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">' +
+        '<thead><tr style="background:linear-gradient(135deg,#42a5f5 0%,#2196f3 100%); color:white;">' +
+            '<th style="padding:10px 6px; border:1px solid #e3f2fd; width:48px;">ลำดับ</th>' +
+            '<th style="padding:10px 8px; border:1px solid #e3f2fd; text-align:left; width:190px;">สถานะ</th>' +
+            '<th style="padding:10px 8px; border:1px solid #e3f2fd; text-align:left; width:200px;">ADP Code</th>' +
+            '<th style="padding:10px 8px; border:1px solid #e3f2fd; text-align:left;">พบที่</th>' +
+        '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+function backToDeptList() { openDept = null; renderByDept(); }
+
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.getElementById('dep-modal').style.display === 'flex') closeDepModal();
+});
+
+loadFsDept();
+</script>
+</body>
+</html>

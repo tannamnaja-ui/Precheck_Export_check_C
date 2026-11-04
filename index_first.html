@@ -52,7 +52,7 @@
         .topnav {
             background: rgba(0,0,0,0.2);
             backdrop-filter: blur(8px);
-            padding: 0 32px;
+            padding: 0 22px;
             height: 70px;
             display: flex;
             align-items: center;
@@ -61,14 +61,14 @@
             position: relative;
         }
         .brand { display: flex; align-items: center; gap: 10px; color: white; flex-shrink: 0; }
-        .brand-icon { font-size: 26px; }
-        .brand-text { font-size: 16px; font-weight: 700; }
+        .brand-icon { font-size: 20px; }
+        .brand-text { font-size: 14px; font-weight: 700; }
         .hospital-center {
             position: absolute;
             left: 50%;
             transform: translateX(-50%);
             color: white;
-            font-size: 36px;
+            font-size: 24px;
             font-weight: 900;
             letter-spacing: -0.5px;
             white-space: nowrap;
@@ -102,12 +102,12 @@
         /* Hero */
         .hero {
             text-align: center;
-            padding: 52px 20px 36px;
+            padding: 20px 16px 14px;
             color: white;
         }
-        .hero-icon { font-size: 56px; margin-bottom: 14px; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.25)); }
-        .hero-title { font-size: 28px; font-weight: 800; margin-bottom: 8px; letter-spacing: 0.5px; }
-        .hero-sub { font-size: 15px; opacity: 0.8; }
+        .hero-icon { font-size: 34px; margin-bottom: 6px; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.25)); }
+        .hero-title { font-size: 21px; font-weight: 800; margin-bottom: 4px; letter-spacing: 0.5px; }
+        .hero-sub { font-size: 13px; opacity: 0.8; }
 
         /* Cards wrapper */
         .cards-wrap {
@@ -115,13 +115,13 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 0 24px 52px;
+            padding: 0 20px 16px;
         }
         .cards-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(300px, 380px));
             justify-content: center;
-            gap: 28px;
+            gap: 18px;
             max-width: 1200px;
             width: 100%;
         }
@@ -130,7 +130,7 @@
         .main-card {
             background: white;
             border-radius: 20px;
-            padding: 40px 36px;
+            padding: 18px 22px;
             cursor: pointer;
             transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
             box-shadow: 0 8px 32px rgba(0,0,0,0.18);
@@ -165,22 +165,22 @@
         }
 
         .card-emoji {
-            font-size: 52px;
-            margin-bottom: 18px;
+            font-size: 34px;
+            margin-bottom: 8px;
             display: block;
             filter: drop-shadow(0 3px 6px rgba(0,0,0,0.15));
         }
         .card-keyword {
-            font-size: 36px;
+            font-size: 24px;
             font-weight: 900;
             color: var(--accent, #1976d2);
             display: block;
             line-height: 1.1;
-            margin-bottom: 18px;
+            margin-bottom: 8px;
             letter-spacing: -0.5px;
         }
         .card-prefix {
-            font-size: 22px;
+            font-size: 15px;
             font-weight: 700;
             color: #37474f;
             display: block;
@@ -191,23 +191,23 @@
             height: 3px;
             background: var(--accent, #1976d2);
             border-radius: 2px;
-            margin: 0 auto 18px;
+            margin: 0 auto 10px;
             opacity: 0.4;
         }
         .card-desc {
-            font-size: 18px;
+            font-size: 14px;
             color: #78909c;
-            line-height: 1.6;
-            margin-bottom: 28px;
+            line-height: 1.45;
+            margin-bottom: 12px;
         }
         .card-btn {
             display: inline-block;
             margin-top: auto;
-            padding: 13px 36px;
+            padding: 8px 26px;
             background: var(--accent, #1976d2);
             color: white;
             border-radius: 24px;
-            font-size: 18px;
+            font-size: 14px;
             font-weight: 700;
             transition: all 0.2s;
             box-shadow: 0 4px 14px rgba(0,0,0,0.15);
@@ -262,8 +262,8 @@
     <div class="cards-wrap">
         <div class="cards-grid">
 
-            <!-- ข้อมูลพื้นฐาน — ซ่อนอยู่ (ลบ display:none ออกเพื่อเปิดใช้อีกครั้ง) -->
-            <div class="main-card" style="display:none; --accent:#f48fb1; --accent-dark:#f06292;" onclick="window.location.href='basic_data.html'">
+            <!-- ข้อมูลพื้นฐาน -->
+            <div class="main-card" style="--accent:#f48fb1; --accent-dark:#f06292;" onclick="window.location.href='basic_data.html'">
                 <span class="card-emoji">📋</span>
                 <span class="card-prefix">ระบบตรวจสอบข้อมูล</span>
                 <span class="card-keyword" style="color:#f06292;">พื้นฐาน</span>

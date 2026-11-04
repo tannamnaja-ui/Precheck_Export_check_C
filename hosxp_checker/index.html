@@ -2,6 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8">
+<script src="../api_guard.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>HOSxP Data Completeness Checker</title>
 <style>
@@ -277,6 +278,16 @@ a { color: inherit; text-decoration: none; }
 .badge-warn { background: #fdebd0; color: #a04000; }
 .badge-err  { background: #fadbd8; color: #922b21; }
 .badge-skip { background: #eaecee; color: #717d7e; }
+.income-badge { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:9px;
+  background:#eef3f8; color:#5d6d7e; font-size:11px; font-weight:700; }
+.count-grid { display:flex; flex-wrap:wrap; gap:12px; margin:0 0 16px; }
+.count-box { flex:1 1 170px; background:#f8fafc; border:1px solid #e3e9ef; border-radius:10px;
+  padding:12px 14px; text-align:center; }
+.count-box.zero { background:#fdf3f2; border-color:#f5c6c0; }
+.count-box .cv { font-size:24px; font-weight:800; color:#2c3e50; line-height:1.1; }
+.count-box.zero .cv { color:#c0392b; }
+.count-box .cl { font-size:12px; font-weight:700; color:#5d6d7e; margin-top:4px; }
+.count-box .cn { font-size:11px; color:#95a5a6; margin-top:2px; }
 
 /* ========= Missing value ========= */
 .missing-num { font-weight: 700; color: #e74c3c; }
@@ -557,13 +568,23 @@ function renderResults(sections) {
     if (firstTab) firstTab.click();
 }
 
+// นับแต่ละรายการตรวจเป็น 1 หน่วยเท่ากัน ไม่ให้ตารางที่มีข้อมูลเยอะครอบงำค่าเฉลี่ย
+function scorableRows(section) {
+    return (section.rows || []).filter(r => !r.err && !r.skip && !r.info && (r.tot || 0) > 0);
+}
+
 function calcSectionPct(section) {
-    const rows = section.rows.filter(r => !r.skip);
+    const rows = scorableRows(section);
     if (!rows.length) return null;
-    const tot = rows.reduce((s, r) => s + (r.tot || 0), 0);
-    const ok  = rows.reduce((s, r) => s + (r.ok  || 0), 0);
-    if (!tot) return null;
-    return Math.round(ok / tot * 100);
+    const sum = rows.reduce((a, r) => a + (r.ok / r.tot), 0);
+    return Math.round(sum / rows.length * 100);
+}
+
+// จำนวนที่ยังขาด — ไม่นับแถวข้อมูลเสริม
+function calcMissing(section) {
+    return (section.rows || [])
+        .filter(r => !r.skip && !r.info)
+        .reduce((a, r) => a + Math.max(0, (r.tot || 0) - (r.ok || 0)), 0);
 }
 
 function pctClass(pct) {
@@ -591,7 +612,7 @@ function renderSummary(sections) {
     grid.innerHTML = '';
     sections.forEach((sec, idx) => {
         const pct = calcSectionPct(sec);
-        const missing = sec.rows.filter(r => !r.skip).reduce((s,r) => s + Math.max(0,(r.tot||0)-(r.ok||0)), 0);
+        const missing = calcMissing(sec);
         const pc = pctClass(pct);
         const bc = barClass(pct);
         const pctStr = pct === null ? '-' : pct + '%';
@@ -617,7 +638,7 @@ function renderTabs(sections) {
     body.innerHTML   = '';
 
     sections.forEach((sec, idx) => {
-        const missing = sec.rows.filter(r => !r.skip).reduce((s,r) => s + Math.max(0,(r.tot||0)-(r.ok||0)), 0);
+        const missing = calcMissing(sec);
         const badgeCls = missing > 0 ? '' : 'ok';
         const badgeTxt = missing > 0 ? missing.toLocaleString() : '✓';
 
@@ -636,12 +657,26 @@ function renderTabs(sections) {
     });
 }
 
+function renderCounts(sec) {
+    if (!sec.counts || !sec.counts.length) return '';
+    return '<div class="count-grid">' + sec.counts.map(c =>
+        '<div class="count-box ' + (c.cnt === 0 ? 'zero' : '') + '">' +
+            '<div class="cv">' + (c.cnt >= 0 ? Number(c.cnt).toLocaleString() : '?') + '</div>' +
+            '<div class="cl">' + escHtml(c.lbl) + '</div>' +
+            '<div class="cn">' + escHtml(c.note || '') + '</div>' +
+        '</div>').join('') + '</div>';
+}
+
 function renderSectionTable(sec) {
-    const allSkip = sec.rows.every(r => r.skip);
-    if (allSkip) {
-        return `<div style="color:#999;padding:20px;text-align:center;">ไม่พบตารางนี้ในฐานข้อมูล</div>`;
+    const countsHtml = renderCounts(sec);
+    const allSkip = (sec.rows || []).every(r => r.skip);
+    if (!sec.rows || !sec.rows.length) {
+        return countsHtml || `<div style="color:#999;padding:20px;text-align:center;">ไม่มีรายการตรวจในหัวข้อนี้</div>`;
     }
-    let html = `<div style="overflow-x:auto;"><table class="detail-table">
+    if (allSkip) {
+        return countsHtml + `<div style="color:#999;padding:20px;text-align:center;">ไม่พบตารางนี้ในฐานข้อมูล</div>`;
+    }
+    let html = countsHtml + `<div style="overflow-x:auto;"><table class="detail-table">
     <thead>
       <tr>
         <th>รายการที่ตรวจสอบ</th>
@@ -655,6 +690,33 @@ function renderSectionTable(sec) {
     <tbody>`;
 
     sec.rows.forEach(row => {
+        // หมวดยาซ่อนแถวที่ไม่มีข้อมูลเลย เหมือนของเดิม
+        if (sec.hide_zero && !row.skip && (row.tot || 0) === 0) return;
+
+        if (row.err) {
+            html += `<tr class="skip-row">
+              <td>${escHtml(row.lbl)}</td>
+              <td colspan="5" style="color:#c0392b;font-size:12px;">⚠️ ${escHtml(String(row.err).slice(0,120))}</td>
+            </tr>`;
+            return;
+        }
+
+        // แถวข้อมูลเสริม — แสดงให้ดูแต่ไม่นับคะแนน
+        if (row.info) {
+            const t = row.tot || 0, o = row.ok || 0, m = Math.max(0, t - o);
+            const p = t > 0 ? Math.round(o / t * 100) : 0;
+            html += `<tr style="background:#f7f9fc;">
+              <td><span style="color:#7f8c8d;">ℹ️ ${escHtml(row.lbl)}</span>
+                  <br><span style="font-size:11px;color:#aaa;">ข้อมูลเสริม — ไม่นับรวมคะแนน</span></td>
+              <td style="text-align:right;">${t > 0 ? t.toLocaleString() : '-'}</td>
+              <td style="text-align:right;color:#27ae60;">${t > 0 ? o.toLocaleString() : ''}</td>
+              <td style="text-align:right;color:#e74c3c;">${m > 0 ? m.toLocaleString() : ''}</td>
+              <td class="pct-cell"><span style="color:#aaa;">${t > 0 ? p + '%' : ''}</span></td>
+              <td></td>
+            </tr>`;
+            return;
+        }
+
         if (row.skip) {
             html += `<tr class="skip-row">
               <td>${escHtml(row.lbl)} <span class="badge badge-skip">ไม่พบคอลัมน์/ตาราง</span></td>
@@ -678,12 +740,13 @@ function renderSectionTable(sec) {
             ? `<button class="btn btn-warning btn-sm" onclick="showDetail(${JSON.stringify(escHtml(row.lbl))},${JSON.stringify(row.tbl)},${JSON.stringify(row.col)},${JSON.stringify(row.wh)})">ดูรายการ</button>`
             : '';
         const noteHtml = row.note ? `<br><span style="font-size:11px;color:#888;">${escHtml(row.note)}</span>` : '';
+        const incomeBadge = row.badge ? `<span class="income-badge">income:${escHtml(row.badge)}</span>` : '';
 
         html += `<tr>
           <td>${escHtml(row.lbl)}${noteHtml} ${badgeHtml}</td>
           <td style="text-align:right;">${(row.tot||0).toLocaleString()}</td>
           <td style="text-align:right;">${(row.ok||0).toLocaleString()}</td>
-          <td style="text-align:right;">${missingHtml}</td>
+          <td style="text-align:right;">${missingHtml}${incomeBadge}</td>
           <td class="pct-cell">
             <div class="pbar-wrap">
               <div class="pbar-track"><div class="pbar-fill ${fc}" style="width:${pct}%"></div></div>

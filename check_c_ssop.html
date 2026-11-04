@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <script src="api_guard.js"></script>
+    <script src="xlsx.bundle.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ตรวจสอบป้องกันการติด C - ประกันสังคมผู้ป่วยนอก (SSOP)</title>
     <link rel="stylesheet" href="styles.css">
@@ -15,13 +16,13 @@
             width: 100%;
             min-height: 100vh;
             background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 50%, #90caf9 100%);
-            padding: 20px;
+            padding: 12px;
         }
 
         .main-layout {
             display: flex;
-            gap: 20px;
-            min-height: calc(100vh - 140px);
+            gap: 14px;
+            min-height: calc(100vh - 90px);
         }
 
         /* Left Sidebar - 20% */
@@ -83,7 +84,7 @@
             width: 80%;
             display: flex;
             flex-direction: column;
-            gap: 20px;
+            gap: 0;
             overflow-y: auto;
         }
 
@@ -92,22 +93,22 @@
             justify-content: space-between;
             align-items: center;
             background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
-            padding: 25px 30px;
-            border-radius: 15px;
-            margin-bottom: 20px;
+            padding: 9px 18px;
+            border-radius: 12px;
+            margin-bottom: 10px;
             box-shadow: 0 4px 16px rgba(66, 165, 245, 0.15);
             border: 1px solid #e3f2fd;
         }
 
         .top-bar h1 {
             color: #1565c0;
-            font-size: 28px;
+            font-size: 22px;
             margin: 0;
             font-weight: 600;
         }
 
         .btn-home {
-            padding: 12px 28px;
+            padding: 8px 20px;
             background: linear-gradient(135deg, #42a5f5 0%, #2196f3 100%);
             color: white;
             border: none;
@@ -128,17 +129,18 @@
         /* Filter Panel */
         .filter-panel {
             background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
-            padding: 20px;
-            border-radius: 15px;
+            padding: 10px 14px;
+            border-radius: 12px;
             box-shadow: 0 4px 16px rgba(66, 165, 245, 0.15);
             border: 1px solid #e3f2fd;
-            margin-bottom: 20px;
+            margin-bottom: 10px;
         }
 
+        /* ป้ายวันที่ย้ายมาอยู่บรรทัดเดียวกับช่องกรอก ประหยัดความสูงไปอีกแถว */
         .filter-content {
             display: flex;
-            gap: 20px;
-            align-items: flex-end;
+            gap: 14px;
+            align-items: center;
             flex-wrap: wrap;
         }
 
@@ -147,9 +149,15 @@
             min-width: 200px;
         }
 
+        .filter-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
         .filter-group label {
-            display: block;
-            margin-bottom: 5px;
+            margin: 0;
+            white-space: nowrap;
             color: #546e7a;
             font-size: 14px;
             font-weight: 600;
@@ -191,23 +199,26 @@
         /* Dashboard Statistics */
         .dashboard-stats {
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 20px;
-            margin-bottom: 20px;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-bottom: 10px;
         }
 
+        /* วางไอคอน ป้าย ตัวเลข เรียงในบรรทัดเดียว การ์ดจึงเตี้ยลงมาก */
         .stat-card {
             background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
-            padding: 20px;
-            border-radius: 15px;
+            padding: 16px 26px;
+            border-radius: 14px;
             box-shadow: 0 4px 16px rgba(66, 165, 245, 0.15);
             border: 1px solid #e3f2fd;
-            text-align: center;
+            display: flex;
+            align-items: center;
+            gap: 18px;
             transition: all 0.3s;
         }
 
         .stat-card:hover {
-            transform: translateY(-4px);
+            transform: translateY(-2px);
             box-shadow: 0 6px 20px rgba(66, 165, 245, 0.25);
         }
 
@@ -228,21 +239,25 @@
         }
 
         .stat-icon {
-            font-size: 36px;
-            margin-bottom: 10px;
+            font-size: 42px;
+            margin: 0;
+            line-height: 1;
         }
 
         .stat-label {
-            font-size: 14px;
+            flex: 1;
+            font-size: 19px;
             color: #546e7a;
-            margin-bottom: 8px;
-            font-weight: 500;
+            margin: 0;
+            font-weight: 600;
+            line-height: 1.3;
         }
 
         .stat-value {
-            font-size: 32px;
+            font-size: 46px;
             font-weight: 700;
             color: #1565c0;
+            line-height: 1;
         }
 
         .stat-value.green {
@@ -260,8 +275,8 @@
         /* Content Area */
         .content-area {
             background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
-            border-radius: 15px;
-            padding: 30px;
+            border-radius: 12px;
+            padding: 14px 16px;
             box-shadow: 0 4px 16px rgba(66, 165, 245, 0.15);
             border: 1px solid #e3f2fd;
         }
@@ -290,9 +305,19 @@
             <!-- Left Sidebar (20%) -->
             <div class="left-sidebar">
                 <div class="sidebar-title">📁 แฟ้มข้อมูล</div>
-                <div class="file-menu-item active">
-                    <div class="file-menu-item-title">ตรวจสอบทั้งหมด</div>
-                    <div class="file-menu-item-code">All Checks</div>
+                <div id="menu-list">
+                    <div class="file-menu-item active" data-name="all">
+                        <div class="file-menu-item-title">ตรวจสอบทั้งหมด</div>
+                        <div class="file-menu-item-code">All Checks</div>
+                    </div>
+                    <div class="file-menu-item" data-name="nofinance">
+                        <div class="file-menu-item-title">ป้องกัน T32 / T33 / T45</div>
+                        <div class="file-menu-item-code">ออกใบแจ้งหนี้แล้ว แต่ยังมีรายการไม่มีเลขการเงิน</div>
+                    </div>
+                    <div class="file-menu-item" data-name="nodiag">
+                        <div class="file-menu-item-title">ป้องกัน S40</div>
+                        <div class="file-menu-item-code">ยังไม่มีผลวินิจฉัยโรคในวิสิต</div>
+                    </div>
                 </div>
             </div>
 
@@ -315,7 +340,7 @@
             </div>
         </div>
 
-        <!-- Dashboard Statistics (4 boxes) -->
+        <!-- Dashboard Statistics (3 boxes) -->
         <div class="dashboard-stats" id="dashboard-stats">
             <div class="stat-card total">
                 <div class="stat-icon">👥</div>
@@ -335,11 +360,6 @@
                 <div class="stat-value orange" id="stat-needfix">-</div>
             </div>
 
-            <div class="stat-card pending">
-                <div class="stat-icon">⏳</div>
-                <div class="stat-label">รอดำเนินการ</div>
-                <div class="stat-value gray" id="stat-pending">-</div>
-            </div>
         </div>
 
                 <!-- Content Area -->
@@ -357,6 +377,918 @@
     <script>
         // Set check type
         window.checkType = 'ssop';
+        window.currentMenu = 'all';
+
+        // สลับเมนู — ล้างตัวเลขสถิติของเมนูเดิม แล้วค้นให้เลยถ้ามีวันที่อยู่แล้ว
+        // (หน้านี้ตั้งวันที่เป็นวันปัจจุบันให้ตั้งแต่เปิดหน้า) ถ้าเปลี่ยนวันที่ค่อยกดปุ่มค้นหา
+        document.querySelectorAll('#menu-list .file-menu-item').forEach(function (item) {
+            item.addEventListener('click', function () {
+                document.querySelectorAll('#menu-list .file-menu-item').forEach(function (i) { i.classList.remove('active'); });
+                this.classList.add('active');
+                window.currentMenu = this.getAttribute('data-name');
+
+                // ปิดหน้าต่างจัดการของเมนูเดิมที่ค้างอยู่ จะได้ไม่ซ้อนข้ามเมนู
+                if (typeof closeNoFinanceManage === 'function') closeNoFinanceManage();
+                if (typeof closeNoDiagManage === 'function') closeNoDiagManage();
+
+                ['stat-total', 'stat-correct', 'stat-needfix'].forEach(function (id) {
+                    var el = document.getElementById(id);
+                    if (el) el.textContent = '-';
+                });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+
+                var df = (document.getElementById('dateFrom') || {}).value;
+                var dt = (document.getElementById('dateTo') || {}).value;
+                if (df && dt) { searchData(); return; }
+
+                showMenuMessage('เลือกช่วงวันที่',
+                    'กรุณาเลือกช่วงวันที่แล้วคลิก "🔍 ค้นหา" เพื่อแสดงข้อมูล');
+            });
+        });
+
+        // เมนูของหน้านี้ที่เมนู "ตรวจสอบทั้งหมด" จะไปดึงมารวมกัน
+        var ALL_MENUS = [
+            {
+                name: 'nofinance', label: 'ป้องกัน T32 / T33 / T45',
+                api: '/api/get-ssop-nofinance',
+                detail: function (r) {
+                    return 'ต้องเติมเลขการเงิน ' + r['รายการเลขว่าง (paidst 02)'] + ' รายการ · ' +
+                           Number(r['ยอดเงินรายการเลขว่าง'] || 0).toLocaleString() + ' บาท';
+                }
+            },
+            {
+                name: 'nodiag', label: 'ป้องกัน S40',
+                api: '/api/get-ssop-nodiag',
+                detail: function (r) {
+                    return r['สถานะ'] === 'มีวินิจฉัยเดิมให้อัพเดท'
+                        ? 'ยกวินิจฉัยเดิม ' + r['วินิจฉัยเดิม'] + ' มาอัพเดทได้'
+                        : 'ไม่พบวินิจฉัยเดิม ต้องให้เวชสถิติลงข้อมูลเอง';
+                }
+            }
+        ];
+
+        // ======================= ตรวจสอบทั้งหมด =======================
+        // ยิงทุกเมนูในหน้านี้แล้วรวมผลเป็นตารางเดียว เพิ่มคอลัมน์บอกเมนูที่ต้องไปแก้
+        // (ของเดิมเป็นข้อมูลสุ่ม ไม่ได้ต่อฐานข้อมูลจริง)
+        async function searchAllMenus(dateFrom, dateTo) {
+            var cfg = JSON.parse(localStorage.getItem('dbConnection') || 'null');
+            if (!cfg) { alert('⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล'); return; }
+
+            var area = document.getElementById('content-area');
+            area.innerHTML = '<div class="welcome-message"><h2>⏳ กำลังตรวจสอบทุกเมนู...</h2>' +
+                             '<p>กรุณารอสักครู่</p></div>';
+
+            var base = {
+                host: cfg.host, port: cfg.port, database: cfg.database,
+                user: cfg.user, password: cfg.password, type: cfg.type,
+                dateFrom: dateFrom, dateTo: dateTo
+            };
+
+            var rows = [], errs = [];
+            for (var i = 0; i < ALL_MENUS.length; i++) {
+                var m = ALL_MENUS[i];
+                try {
+                    var res = await fetch(window.location.origin + m.api, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(Object.assign({}, base, m.body || {}))
+                    });
+                    var r = await res.json();
+                    if (!r.success) { errs.push(m.label + ': ' + r.error); continue; }
+                    (r.data || []).forEach(function (row) {
+                        rows.push({
+                            menu: m.name,
+                            label: m.label,
+                            'วันที่รับบริการ': row['วันที่รับบริการ'],
+                            'HN': row['HN'],
+                            'VN': row['VN'],
+                            'ชื่อ-นามสกุล': row['ชื่อ-นามสกุล'],
+                            'สิ่งที่ต้องแก้': m.detail(row)
+                        });
+                    });
+                } catch (e) {
+                    errs.push(m.label + ': ' + e.message);
+                }
+            }
+
+            // เรียงตามวันที่แล้วตาม VN คนเดียวกันที่ติดหลายเมนูจะอยู่ติดกัน
+            rows.sort(function (a, b) {
+                var k1 = String(a['วันที่รับบริการ']) + String(a['VN']);
+                var k2 = String(b['วันที่รับบริการ']) + String(b['VN']);
+                return k1 < k2 ? -1 : (k1 > k2 ? 1 : 0);
+            });
+
+            window._allRows = rows;
+            setStat('stat-total', rows.length);
+            setStat('stat-correct', 0);
+            setStat('stat-needfix', rows.length);
+
+            renderAllMenus(dateFrom, dateTo, errs);
+        }
+
+        function goMenu(name) {
+            var el = [...document.querySelectorAll('#menu-list .file-menu-item')]
+                .find(function (i) { return i.getAttribute('data-name') === name; });
+            if (el) el.click();
+        }
+
+        function renderAllMenus(dateFrom, dateTo, errs) {
+            var rows = window._allRows || [];
+            var area = document.getElementById('content-area');
+            var e2 = esc;
+
+            // นับจำนวนที่ต้องแก้แยกตามเมนู ไว้โชว์เป็นสรุปด้านบน
+            var byMenu = {};
+            rows.forEach(function (r) { byMenu[r.label] = (byMenu[r.label] || 0) + 1; });
+
+            var head =
+                '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">' +
+                  '<div style="font-size:16px;font-weight:700;color:#1565c0;">📊 รายการตรวจสอบป้องกันการติด C (' +
+                  rows.length.toLocaleString() + ' รายการ) ' +
+                  '<span style="font-size:13px;color:#546e7a;">' + e2(dateFrom || '') + ' ถึง ' + e2(dateTo || '') + '</span></div>' +
+                '</div>' +
+                '<div style="background:linear-gradient(135deg,#fff3e0,#ffe0b2); padding:10px 14px; border-radius:9px;' +
+                ' margin-bottom:10px; border-left:4px solid #ff9800; font-size:12.5px; line-height:1.6;">' +
+                  '<b>⚠️ คำเตือน:</b> กรุณาตรวจสอบรายการที่มีความเสี่ยงก่อนการส่งออกข้อมูล' +
+                  (Object.keys(byMenu).length
+                      ? '<br>' + ALL_MENUS.filter(function (m) { return byMenu[m.label]; }).map(function (m) {
+                            return e2(m.label) + ' <b>' + byMenu[m.label] + '</b> รายการ';
+                        }).join(' &nbsp;·&nbsp; ')
+                      : '') +
+                '</div>' +
+                (errs && errs.length
+                    ? '<div style="background:#ffebee; border:1px solid #ffcdd2; border-radius:9px; padding:10px 14px;' +
+                      ' margin-bottom:10px; font-size:12.5px; color:#c62828;">เรียกข้อมูลบางเมนูไม่สำเร็จ: ' +
+                      e2(errs.join(' · ')) + '</div>'
+                    : '');
+
+            if (!rows.length) {
+                area.innerHTML = head +
+                    '<div class="welcome-message"><h2>✅ ไม่พบรายการที่ต้องแก้ไข</h2>' +
+                    '<p>ทุกเมนูในหน้านี้ไม่พบรายการที่ต้องแก้ไขในช่วงวันที่นี้</p></div>';
+                return;
+            }
+
+            var cols = ['วันที่รับบริการ', 'HN', 'VN', 'ชื่อ-นามสกุล', 'สิ่งที่ต้องแก้'];
+            var html = head +
+                '<div style="overflow-x:auto;">' +
+                '<table style="width:100%;border-collapse:collapse;font-size:14px;">' +
+                '<thead><tr style="background:linear-gradient(135deg,#42a5f5,#2196f3);color:white;">' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;">ลำดับ</th>' +
+                  cols.map(function (c) {
+                      return '<th style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;">' + e2(c) + '</th>';
+                  }).join('') +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;background:#1565c0;">' +
+                  'เมนูที่ต้องไปตรวจสอบ</th>' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;"></th>' +
+                '</tr></thead><tbody>';
+
+            rows.forEach(function (row, idx) {
+                var bg = idx % 2 === 0 ? '#f5f9ff' : 'white';
+                html += '<tr style="background:' + bg + ';">' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' + (idx + 1) + '</td>';
+                cols.forEach(function (c) {
+                    html += '<td style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;">' + e2(row[c]) + '</td>';
+                });
+                html += '<td style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;' +
+                        'color:#1565c0;font-weight:700;">' + e2(row.label) + '</td>' +
+                        '<td style="padding:6px;border:1px solid #e3f2fd;text-align:center;">' +
+                        '<button onclick="goMenu(' + String.fromCharCode(39) + e2(row.menu) + String.fromCharCode(39) + ')"' +
+                        ' style="padding:5px 12px; background:#e3f2fd; color:#1565c0; border:1px solid #90caf9;' +
+                        ' border-radius:7px; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;">' +
+                        'ไปที่เมนู →</button></td>' +
+                        '</tr>';
+            });
+
+            html += '</tbody></table></div>';
+            area.innerHTML = html;
+        }
+
+        // ครอบ searchData เดิมไว้ แล้วส่งต่อให้ฟังก์ชันของแต่ละเมนู
+        (function () {
+            window.searchData = function () {
+                var dateFrom = document.getElementById('dateFrom').value;
+                var dateTo   = document.getElementById('dateTo').value;
+                if (!dateFrom || !dateTo) { alert('กรุณาเลือกวันที่เริ่มต้นและวันที่สิ้นสุด'); return; }
+                if (window.currentMenu === 'nofinance') return searchNoFinance(dateFrom, dateTo);
+                if (window.currentMenu === 'nodiag')    return searchNoDiag(dateFrom, dateTo);
+                return searchAllMenus(dateFrom, dateTo);
+            };
+        })();
+
+        // ---------------- ป้องกัน T32 / T33 / T45 ----------------
+        // วิสิตสิทธิประกันสังคมที่ออกใบแจ้งหนี้ใน rcpt_debt ไปแล้ว
+        // แต่ยังมีรายการใน opitemrece ที่เลขการเงิน (finance_number) ว่างอยู่
+        async function searchNoFinance(dateFrom, dateTo) {
+            var cfg = JSON.parse(localStorage.getItem('dbConnection') || 'null');
+            if (!cfg) { alert('⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล'); return; }
+
+            var area = document.getElementById('content-area');
+            showMenuMessage('⏳ กำลังตรวจสอบ...', 'กรุณารอสักครู่');
+
+            try {
+                var res = await fetch(window.location.origin + '/api/get-ssop-nofinance', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        host: cfg.host, port: cfg.port, database: cfg.database,
+                        user: cfg.user, password: cfg.password, type: cfg.type,
+                        dateFrom: dateFrom, dateTo: dateTo
+                    })
+                });
+                var r = await res.json();
+                if (!r.success) {
+                    showMenuMessage('❌ เกิดข้อผิดพลาด', r.error);
+                    return;
+                }
+
+                // ทุกแถวที่ออกมาคือรายการที่ต้องแก้ไข จึงนับเป็น "ต้องแก้ไข" ทั้งหมด
+                setStat('stat-total', r.count);
+                setStat('stat-correct', 0);
+                setStat('stat-needfix', r.count);
+
+                window._nofinData = r.data;
+                nofinRange = { from: dateFrom, to: dateTo };
+                renderNoFinance(dateFrom, dateTo);
+            } catch (err) {
+                showMenuMessage('❌ เชื่อมต่อ API ไม่ได้', err.message);
+            }
+        }
+
+        function setStat(id, v) {
+            var el = document.getElementById(id);
+            if (el) el.textContent = (typeof v === 'number') ? v.toLocaleString() : v;
+        }
+
+        function esc(v) {
+            return String(v === null || v === undefined ? '' : v)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        // ============ หน้าจัดการข้อมูลป้องกัน T32 / T33 / T45 ============
+        // แสดงรายชื่อชุดเดียวกับที่เพิ่งค้นหา ให้ติ๊กเลือกว่าจะปรับวิสิตไหน
+        // แล้วกดอัพเดทข้อมูล ระบบจึงจะเขียนลงฐานข้อมูลตามเงื่อนไข
+        var nofinSel = {};          // VN ที่ติ๊กไว้
+        var nofinRange = {};        // ช่วงวันที่ของผลค้นหา ไว้โหลดใหม่หลังอัพเดท
+
+        var NOFIN_ABOUT = [
+            'เงื่อนไขการอัพเดท ทำตามลำดับนี้ในครั้งเดียว (ทำทีละวิสิตแบบ transaction ถ้าพังกลางทางจะย้อนกลับทั้งวิสิต)',
+            'ลำดับที่ 1 หาเลขการเงินของวิสิต — เอาจากใบแจ้งหนี้ล่าสุดใน rcpt_debt ถ้าใบแจ้งหนี้ไม่มีเลข จะใช้เลขจากรายการอื่นในวิสิตเดียวกันที่มีเลขอยู่แล้ว · ถ้าไม่มีทั้งสองที่จะข้ามวิสิตนั้นและแจ้งเหตุผล',
+            'ลำดับที่ 2 ใส่เลขการเงินนั้นให้ทุกรายการใน opitemrece ของวิสิตที่ยังไม่มีเลข ใช้เลขเดียวกันทั้งวิสิต',
+            'ลำดับที่ 3 บวกยอด sum_price ของรายการที่เพิ่งเติมเลข เข้าไปที่ rcpt_debt ฟิลด์ amount และ total_amount',
+            'ลำดับที่ 4 บวกยอดเดียวกันเข้าที่ rcpt_debt_detail ฟิลด์ amount และ total_amount แยกตาม income · กลุ่ม income ที่ยังไม่มีแถวในใบ จะเพิ่มแถวใหม่ให้',
+            '---',
+            'ยอดที่บวกนับเฉพาะรายการ paidst = 02 (รายการที่เบิกได้) ให้ตรงกับวิธีที่โปรแกรมนี้สร้างใบแจ้งหนี้ไว้แต่แรก',
+            'คอลัมน์ "รายการเลขว่าง (paidst 02)" กับ "ยอดเงินรายการเลขว่าง" นับฐานเดียวกัน จึงสอดคล้องกันเสมอ — ไม่มีรายการเบิกได้ค้าง ยอดก็เป็น 0 และยอดเป็น 0 ก็แปลว่าไม่มีรายการเบิกได้ค้าง',
+            'ยอดในคอลัมน์ "ยอดเงินรายการเลขว่าง" คือยอดที่จะถูกบวกเข้าใบแจ้งหนี้พอดี ดูก่อนกดอัพเดทได้เลย',
+            'วิสิตที่สองช่องนี้เป็น 0 ทั้งคู่ (รายการที่ค้างเป็นรายการชำระเองล้วน) จะไม่ถูกดึงมาแสดงในหน้านี้ เพราะไม่กระทบยอดเบิกและไม่ทำให้ติด T32 / T33 / T45',
+            'รายการชำระเองที่อยู่ในวิสิตเดียวกับรายการเบิกได้ จะได้เลขการเงินไปด้วยตอนกดอัพเดท แต่ไม่ถูกนับเข้ายอดในใบแจ้งหนี้',
+            '---',
+            'ข้อมูลที่เขียนแล้วย้อนกลับเองไม่ได้ ตรวจรายชื่อให้ดีก่อนกดอัพเดท'
+        ];
+
+        // popup ของหน้าจัดการ — สร้างครอบไว้บนหน้าผลตรวจ
+        // z-index ต่ำกว่าหน้าต่าง About หนึ่งชั้น About จึงซ้อนขึ้นมาบนนี้ได้
+        function openNoFinanceManage() {
+            if (!(window._nofinData || []).length) { alert('ยังไม่มีรายชื่อให้จัดการ กรุณาค้นหาก่อน'); return; }
+            nofinSel = {};
+            var ov = document.getElementById('nofin-manage');
+            if (!ov) {
+                ov = document.createElement('div');
+                ov.id = 'nofin-manage';
+                ov.style.cssText = 'position:fixed; inset:0; background:rgba(38,50,56,.5); z-index:9997;' +
+                                   'display:flex; align-items:center; justify-content:center; padding:24px;';
+                // คลิกพื้นหลังนอกกล่องเพื่อปิด (ไม่ปิดถ้ากำลังอัพเดทอยู่)
+                ov.onclick = function (e) { if (e.target === ov && !window._nofinBusy) closeNoFinanceManage(); };
+                document.body.appendChild(ov);
+            }
+            document.body.style.overflow = 'hidden';
+            renderNoFinanceManage();
+        }
+
+        function closeNoFinanceManage() {
+            var ov = document.getElementById('nofin-manage');
+            if (ov) document.body.removeChild(ov);
+            document.body.style.overflow = '';
+        }
+
+        function nofinToggleAll(master) {
+            nofinSel = {};
+            if (master.checked) (window._nofinData || []).forEach(function (r) { nofinSel[String(r['VN'])] = true; });
+            renderNoFinanceManage();
+        }
+
+        function nofinToggle(vn, on) {
+            if (on) nofinSel[vn] = true; else delete nofinSel[vn];
+            // อัพเดทเฉพาะตัวเลขที่เลือก ไม่วาดใหม่ทั้งตาราง จะได้ไม่กระพริบ
+            var el = document.getElementById('nofin-count');
+            if (el) el.textContent = Object.keys(nofinSel).length;
+        }
+
+        function nofinAbout() { openMenuAbout('nofinance'); }
+
+        // ---------- คำอธิบายของแต่ละเมนู ----------
+        // อ่านผ่านฟังก์ชันเพื่อให้ตัวแปรของแต่ละเมนูถูกประกาศครบก่อนเรียกใช้จริง
+        function menuAboutOf(menu) {
+            if (menu === 'nofinance') return { title: 'ℹ️ เงื่อนไขเมนูป้องกัน T32 / T33 / T45', lines: NOFIN_ABOUT };
+            if (menu === 'nodiag')    return { title: 'ℹ️ เงื่อนไขเมนูป้องกัน S40', lines: S40_ABOUT };
+            return null;
+        }
+
+        function menuTitleOf(menu) {
+            if (menu === 'nofinance') return '🛡️ ป้องกัน T32 / T33 / T45';
+            if (menu === 'nodiag')    return '🩺 ป้องกัน S40';
+            return '';
+        }
+
+        window.openMenuAbout = function (menu) {
+            var a = menuAboutOf(menu || window.currentMenu);
+            if (!a) { alert('เมนูนี้ยังไม่มีคำอธิบาย'); return; }
+            showAboutBox(a.title, a.lines);
+        };
+
+        // แถบหัวเมนู: ชื่อเมนู + ปุ่ม About ใช้ได้ทุกสถานะของหน้า แม้ยังไม่มีข้อมูล
+        function menuHeaderBar(menu, extraText) {
+            menu = menu || window.currentMenu;
+            if (!menuAboutOf(menu)) return '';
+            return '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">' +
+                     '<div style="font-size:16px;font-weight:700;color:#1565c0;">' + esc(menuTitleOf(menu)) +
+                     (extraText ? ' <span style="font-size:13px;color:#546e7a;font-weight:400;">' + esc(extraText) + '</span>' : '') +
+                     '</div>' +
+                     '<button onclick="openMenuAbout()" style="padding:7px 16px; background:#e3f2fd; color:#1565c0;' +
+                     ' border:1px solid #90caf9; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;">' +
+                     'ℹ️ About</button>' +
+                   '</div>';
+        }
+
+        // ข้อความบอกสถานะ (ไม่พบข้อมูล / error / ยังไม่ได้ค้นหา) พร้อมแถบหัวเมนูที่มีปุ่ม About
+        function showMenuMessage(title, detail) {
+            document.getElementById('content-area').innerHTML =
+                menuHeaderBar() +
+                '<div class="welcome-message"><h2>' + esc(title) + '</h2>' +
+                '<p>' + esc(detail || '') + '</p></div>';
+        }
+
+        // หน้าต่างแสดงคำอธิบาย ใช้ร่วมกันทุกเมนู
+        function showAboutBox(title, lines) {
+            var esc2 = esc;
+            var ov = document.createElement('div');
+            ov.style.cssText = 'position:fixed; inset:0; background:rgba(38,50,56,.45); z-index:9998;' +
+                               'display:flex; align-items:center; justify-content:center; padding:20px;';
+            ov.innerHTML =
+                '<div style="background:white; border-radius:14px; max-width:760px; width:100%; max-height:85vh; overflow-y:auto;' +
+                ' box-shadow:0 12px 40px rgba(38,50,56,.3);">' +
+                  '<div style="padding:16px 22px; border-bottom:1px solid #e3f2fd; background:#e3f2fd; border-radius:14px 14px 0 0;' +
+                  ' font-size:16px; font-weight:700; color:#1565c0;">' + esc2(title) + '</div>' +
+                  '<div style="padding:20px 22px; font-size:13.5px; color:#455a64; line-height:1.9;">' +
+                    lines.map(function (t) {
+                        if (t === '---') return '<hr style="border:none; border-top:1px solid #eceff1; margin:12px 0;">';
+                        // บรรทัดเตือนเรื่องย้อนกลับไม่ได้ ให้เด่นกว่าบรรทัดอื่น
+                        if (t.indexOf('ย้อนกลับเองไม่ได้') !== -1)
+                            return '<div style="margin:10px 0 6px; padding:10px 14px; background:#ffebee;' +
+                                   ' border:1px solid #ffcdd2; border-radius:9px; font-size:18px; font-weight:700;' +
+                                   ' color:#c62828; line-height:1.6;">⚠️ ' + esc2(t) + '</div>';
+                        return '<div style="margin-bottom:6px;">' + esc2(t) + '</div>';
+                    }).join('') +
+                  '</div>' +
+                  '<div style="padding:14px 22px; border-top:1px solid #eceff1; text-align:right;">' +
+                    '<button id="nofin-about-close" style="padding:9px 22px; background:#1565c0; color:white; border:none;' +
+                    ' border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">ปิด</button>' +
+                  '</div>' +
+                '</div>';
+            document.body.appendChild(ov);
+            var close = function () { document.body.removeChild(ov); };
+            ov.querySelector('#nofin-about-close').onclick = close;
+            ov.onclick = function (e) { if (e.target === ov) close(); };
+        }
+
+        function renderNoFinanceManage() {
+            var data = window._nofinData || [];
+            var box = document.getElementById('nofin-manage');
+            if (!box) return;                      // popup ถูกปิดไปแล้ว
+            var picked = Object.keys(nofinSel).length;
+
+            // คอลัมน์ที่ช่วยตัดสินใจ ไม่ต้องโชว์ทุกช่องเหมือนตารางผลตรวจ
+            var cols = ['วันที่รับบริการ', 'HN', 'VN', 'ชื่อ-นามสกุล', 'ชื่อสิทธิ',
+                        'รายการเลขการเงินว่าง', 'รายการเลขว่าง (paidst 02)', 'ยอดเงินรายการเลขว่าง',
+                        'เลขที่ใบแจ้งหนี้', 'finance_number ในใบแจ้งหนี้', 'ยอดในใบแจ้งหนี้'];
+            var RED = { 'รายการเลขการเงินว่าง': 1, 'รายการเลขว่าง (paidst 02)': 1, 'ยอดเงินรายการเลขว่าง': 1 };
+
+            var html =
+                '<div style="background:white; border-radius:14px; width:100%; max-width:1240px; max-height:90vh;' +
+                ' display:flex; flex-direction:column; box-shadow:0 14px 44px rgba(38,50,56,.35);">' +
+                // ---- หัว popup ----
+                '<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:16px 22px;' +
+                ' border-bottom:1px solid #c8e6c9; background:#e8f5e9; border-radius:14px 14px 0 0;">' +
+                  '<div style="font-size:16px; font-weight:700; color:#2e7d32;">🛠️ จัดการข้อมูลป้องกัน T32 / T33 / T45</div>' +
+                  '<button onclick="nofinAbout()" style="padding:7px 16px; background:#e3f2fd; color:#1565c0; border:1px solid #90caf9;' +
+                  ' border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;">ℹ️ About เงื่อนไข</button>' +
+                  '<div style="margin-left:auto;">' +
+                  '<button onclick="closeNoFinanceManage()"' + (window._nofinBusy ? ' disabled' : '') +
+                  ' style="width:34px; height:34px; background:white; color:#546e7a; border:1px solid #cfd8dc;' +
+                  ' border-radius:8px; font-size:16px; font-weight:700; cursor:' + (window._nofinBusy ? 'wait' : 'pointer') + ';">✕</button>' +
+                  '</div>' +
+                '</div>' +
+                // ---- แถบเลือก + ปุ่มอัพเดท ----
+                '<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; background:#f1f8e9;' +
+                ' border-bottom:1px solid #dcedc8; padding:12px 22px;">' +
+                  '<label style="font-size:13px; color:#2e7d32; cursor:pointer; font-weight:600;">' +
+                  '<input type="checkbox" onclick="nofinToggleAll(this)"' + (picked && picked === data.length ? ' checked' : '') + '> ' +
+                  'เลือกทั้งหมด</label>' +
+                  '<span style="font-size:13px; color:#2e7d32;">เลือกไว้ <b id="nofin-count">' + picked + '</b> จาก ' + data.length + ' วิสิต</span>' +
+                  '<button onclick="nofinUpdate()"' + (window._nofinBusy ? ' disabled' : '') +
+                  ' style="padding:9px 20px; background:' + (window._nofinBusy ? '#bcaaa4' : '#2e7d32') + '; color:white; border:none;' +
+                  ' border-radius:8px; font-size:14px; font-weight:600; cursor:' + (window._nofinBusy ? 'wait' : 'pointer') + ';">' +
+                  (window._nofinBusy ? '⏳ กำลังอัพเดท...' : '💾 อัพเดทข้อมูล') + '</button>' +
+                '</div>' +
+                // ---- ตาราง เลื่อนได้ทั้งสองแกนอยู่ในกล่องนี้ หัวตารางค้างไว้ ----
+                '<div style="flex:1; overflow:auto; padding:0 22px 6px;">' +
+                '<table style="width:100%;border-collapse:separate;border-spacing:0;font-size:14px;">' +
+                '<thead><tr style="background:linear-gradient(135deg,#66bb6a,#43a047);color:white;' +
+                ' position:sticky; top:0; z-index:1;">' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;width:44px;">เลือก</th>' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;">ลำดับ</th>' +
+                  cols.map(function (c) {
+                      return '<th style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;">' + esc(c) + '</th>';
+                  }).join('') +
+                '</tr></thead><tbody>';
+
+            data.forEach(function (row, idx) {
+                var vn = String(row['VN']);
+                var on = !!nofinSel[vn];
+                var bg = on ? '#f1f8e9' : (idx % 2 === 0 ? '#f5f9ff' : 'white');
+                html += '<tr style="background:' + bg + ';">' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' +
+                        '<input type="checkbox" data-vn="' + esc(vn) + '"' + (on ? ' checked' : '') +
+                        ' onchange="nofinToggle(this.getAttribute(' + String.fromCharCode(39) + 'data-vn' + String.fromCharCode(39) + '), this.checked)"></td>' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' + (idx + 1) + '</td>';
+                cols.forEach(function (c) {
+                    var bad = RED[c] && Number(row[c]) > 0;
+                    html += '<td style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;' +
+                            (bad ? 'color:#c62828;font-weight:700;' : '') + '">' + esc(row[c]) + '</td>';
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>' +
+                // ---- ท้าย popup ----
+                '<div style="padding:12px 22px; border-top:1px solid #eceff1; text-align:right;">' +
+                  '<button onclick="closeNoFinanceManage()"' + (window._nofinBusy ? ' disabled' : '') +
+                  ' style="padding:9px 22px; background:#eceff1; color:#546e7a; border:none; border-radius:8px;' +
+                  ' font-size:14px; font-weight:600; cursor:' + (window._nofinBusy ? 'wait' : 'pointer') + ';">ปิด</button>' +
+                '</div>' +
+                '</div>';
+            box.innerHTML = html;
+        }
+
+        async function nofinUpdate() {
+            if (window._nofinBusy) return;
+            var vns = Object.keys(nofinSel);
+            if (!vns.length) { alert('กรุณาติ๊กเลือกวิสิตที่ต้องการปรับก่อน'); return; }
+
+            var cfg = JSON.parse(localStorage.getItem('dbConnection') || 'null');
+            if (!cfg) { alert('⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล'); return; }
+
+            if (!confirm('ยืนยันอัพเดทข้อมูลลงฐานข้อมูลจริง' + String.fromCharCode(10) +
+                         'จำนวน ' + vns.length + ' วิสิต' + String.fromCharCode(10, 10) +
+                         'ระบบจะเติมเลขการเงินให้รายการที่ค้าง แล้วปรับยอดใน rcpt_debt และ rcpt_debt_detail' + String.fromCharCode(10) +
+                         '(กดปุ่ม About เพื่อดูเงื่อนไขทั้งหมด)' + String.fromCharCode(10, 10) +
+                         'ข้อมูลที่เขียนแล้วย้อนกลับเองไม่ได้')) return;
+
+            window._nofinBusy = true;
+            renderNoFinanceManage();          // ปุ่มเปลี่ยนเป็น "กำลังอัพเดท..." กดซ้ำไม่ได้
+            try {
+                var res = await fetch(window.location.origin + '/api/fix-ssop-nofinance', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        host: cfg.host, port: cfg.port, database: cfg.database,
+                        user: cfg.user, password: cfg.password, type: cfg.type, vns: vns
+                    })
+                });
+                var d = await res.json();
+                if (!d.success) { alert('❌ ' + d.error); return; }
+
+                var msg = '✅ อัพเดทสำเร็จ ' + d.done + ' วิสิต' + String.fromCharCode(10) +
+                          'เติมเลขการเงินให้ ' + d.totalItems + ' รายการ' + String.fromCharCode(10) +
+                          'บวกยอดเข้าใบแจ้งหนี้รวม ' + Number(d.totalAmount || 0).toLocaleString() + ' บาท';
+                if (d.skipped) {
+                    var why = (d.results || []).filter(function (r) { return r.skip; })
+                        .map(function (r) { return r.vn + ': ' + r.skip; });
+                    msg += String.fromCharCode(10) + 'ข้าม ' + d.skipped + ' วิสิต' +
+                           String.fromCharCode(10) + why.slice(0, 5).join(String.fromCharCode(10));
+                }
+                if (d.failed) msg += String.fromCharCode(10) + '❌ ไม่สำเร็จ ' + d.failed + ' วิสิต:' +
+                                     String.fromCharCode(10) + (d.errors || []).join(String.fromCharCode(10));
+                alert(msg);
+
+                nofinSel = {};
+                // ค้นใหม่ให้เห็นผลจริงจากฐานข้อมูล (วาดตารางข้างหลัง popup ใหม่ด้วย)
+                await searchNoFinance(nofinRange.from, nofinRange.to);
+                window._nofinBusy = false;
+                // แก้หมดแล้วก็ปิด popup ไปเลย ถ้ายังเหลือให้วาดรายชื่อที่เหลือต่อ
+                if (!(window._nofinData || []).length) closeNoFinanceManage();
+                else renderNoFinanceManage();
+            } catch (e) {
+                alert('❌ ' + e.message);
+            } finally {
+                // เกิดข้อผิดพลาดกลางทางก็ต้องคืนปุ่มให้กดได้ ไม่ค้างที่ 'กำลังอัพเดท...'
+                window._nofinBusy = false;
+                renderNoFinanceManage();
+            }
+        }
+
+        // ============================ ป้องกัน S40 ============================
+        // วิสิตสิทธิประกันสังคมที่ยังไม่มีผลวินิจฉัยโรค (ไม่มีแถวใน ovstdiag ที่ icd10
+        // ขึ้นต้นด้วยตัวอักษร) ระบบไปหาวินิจฉัยหลักครั้งสุดท้ายที่เคยมารับบริการมาให้
+        var s40Sel = {};            // VN ที่ติ๊กไว้ใน popup
+        var s40Range = {};          // ช่วงวันที่ของผลค้นหา ไว้โหลดใหม่หลังอัพเดท
+
+        var S40_ABOUT = [
+            'ผู้รับบริการไม่มีการวินิจฉัยโรค จะนำโรคเดิมมาให้อัพเดท ตรวจสอบได้ว่าจะอัพเดทหรือไม่ หรือจะ export ให้เวชสถิติลงข้อมูลให้',
+            '---',
+            'หน้าทะเบียนดึงวิสิตสิทธิประกันสังคมที่ยังไม่มีผลวินิจฉัยโรค คือไม่มีแถวใน ovstdiag ที่ icd10 ขึ้นต้นด้วยตัวอักษรเลย',
+            '(แถวที่เป็นตัวเลขล้วนคือ ICD9 ไม่นับว่าเป็นวินิจฉัยโรค)',
+            'คอลัมน์ "วินิจฉัยเดิม" คือวินิจฉัยหลัก (diagtype = 1) ครั้งสุดท้ายที่คนไข้รายนั้นเคยมารับบริการก่อนหน้าวิสิตนี้',
+            '---',
+            'กดปุ่มจัดการข้อมูลป้องกัน S40 เพื่อเปิดหน้าต่างเลือกว่าจะอัพเดทวิสิตไหนบ้าง',
+            'เมื่อกดอัพเดท ระบบจะ insert วินิจฉัยเดิมนั้นลง ovstdiag ของวิสิตที่เลือก โดยลงเป็น diagtype = 1',
+            'ระบบตรวจซ้ำฝั่งเซิร์ฟเวอร์ก่อนเขียนทุกครั้ง วิสิตที่มีวินิจฉัยแล้วจะข้ามไป',
+            'วิสิตที่ขึ้นว่า "ไม่พบวินิจฉัยเดิม" ระบบอัพเดทให้ไม่ได้ ต้องให้เวชสถิติลงข้อมูลเอง — ใช้ปุ่ม Export Excel ส่งรายชื่อให้',
+            '---',
+            'ข้อมูลที่เขียนแล้วย้อนกลับเองไม่ได้ ตรวจรายชื่อให้ดีก่อนกดอัพเดท'
+        ];
+
+        async function searchNoDiag(dateFrom, dateTo) {
+            var cfg = JSON.parse(localStorage.getItem('dbConnection') || 'null');
+            if (!cfg) { alert('⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล'); return; }
+
+            var area = document.getElementById('content-area');
+            showMenuMessage('⏳ กำลังตรวจสอบ...', 'กรุณารอสักครู่');
+
+            try {
+                var res = await fetch(window.location.origin + '/api/get-ssop-nodiag', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        host: cfg.host, port: cfg.port, database: cfg.database,
+                        user: cfg.user, password: cfg.password, type: cfg.type,
+                        dateFrom: dateFrom, dateTo: dateTo
+                    })
+                });
+                var r = await res.json();
+                if (!r.success) {
+                    showMenuMessage('❌ เกิดข้อผิดพลาด', r.error);
+                    return;
+                }
+
+                setStat('stat-total', r.count);
+                setStat('stat-correct', 0);
+                setStat('stat-needfix', r.count);
+                // จำนวนที่ระบบอัพเดทให้ไม่ได้ แสดงไว้ในกล่องคำอธิบายใต้หัวตารางแล้ว
+
+                window._nodiagData = r.data;
+                s40Range = { from: dateFrom, to: dateTo };
+                renderNoDiag(dateFrom, dateTo);
+            } catch (err) {
+                showMenuMessage('❌ เชื่อมต่อ API ไม่ได้', err.message);
+            }
+        }
+
+        function renderNoDiag(dateFrom, dateTo) {
+            var data = window._nodiagData || [];
+            var area = document.getElementById('content-area');
+
+            if (!data.length) {
+                showMenuMessage('✅ ไม่พบรายการที่ต้องแก้ไข',
+                    'ทุกวิสิตสิทธิประกันสังคมในช่วงวันที่นี้ มีผลวินิจฉัยโรคครบแล้ว');
+                return;
+            }
+
+            var canFix = data.filter(function (r) { return r['สถานะ'] === 'มีวินิจฉัยเดิมให้อัพเดท'; }).length;
+            var cols = Object.keys(data[0]).filter(function (c) { return c !== '_bad'; });
+
+            var html =
+                '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">' +
+                  '<div style="font-size:16px;font-weight:700;color:#1565c0;">🩺 ป้องกัน S40 (' + data.length.toLocaleString() + ' วิสิต) ' +
+                  '<span style="font-size:13px;color:#546e7a;">' + esc(dateFrom || '') + ' ถึง ' + esc(dateTo || '') + '</span></div>' +
+                  '<button onclick="s40About()" style="padding:7px 16px; background:#e3f2fd; color:#1565c0; border:1px solid #90caf9;' +
+                  ' border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;">ℹ️ About</button>' +
+                  '<button onclick="openNoDiagManage()" style="padding:9px 18px; background:linear-gradient(135deg,#43a047,#2e7d32);' +
+                  ' color:white; border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">' +
+                  '🛠️ จัดการข้อมูลป้องกัน S40</button>' +
+                  '<button onclick="s40Export()" style="padding:9px 18px; background:#1b5e20; color:white; border:none;' +
+                  ' border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">📗 Export Excel</button>' +
+                '</div>' +
+                '<div style="margin-bottom:10px;padding:8px 12px;background:#fff8e1;border:1px solid #ffe082;' +
+                'border-radius:9px;font-size:12.5px;color:#795548;line-height:1.5;">' +
+                  'ผู้รับบริการไม่มีการวินิจฉัยโรค จะนำโรคเดิมมาให้อัพเดท ตรวจสอบได้ว่าจะอัพเดทหรือไม่ หรือจะ export ให้เวชสถิติลงข้อมูลให้<br>' +
+                  'อัพเดทได้ <b>' + canFix + '</b> วิสิต · ไม่พบวินิจฉัยเดิม <b>' + (data.length - canFix) + '</b> วิสิต (ต้องให้เวชสถิติลงเอง)' +
+                '</div>' +
+                '<div style="overflow-x:auto;">' +
+                '<table style="width:100%;border-collapse:collapse;font-size:14px;">' +
+                '<thead><tr style="background:linear-gradient(135deg,#42a5f5,#2196f3);color:white;">' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;">ลำดับ</th>' +
+                  cols.map(function (c) {
+                      return '<th style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;">' + esc(c) + '</th>';
+                  }).join('') +
+                '</tr></thead><tbody>';
+
+            data.forEach(function (row, idx) {
+                var bg = idx % 2 === 0 ? '#f5f9ff' : 'white';
+                html += '<tr style="background:' + bg + ';">' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' + (idx + 1) + '</td>';
+                cols.forEach(function (c) {
+                    var bad = (row['_bad'] || []).indexOf(c) !== -1;
+                    html += '<td style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;' +
+                            (bad ? 'background:#ffebee;color:#c62828;font-weight:700;' : '') + '">' +
+                            esc(row[c]) + '</td>';
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>';
+            area.innerHTML = html;
+        }
+
+        function s40About() { openMenuAbout('nodiag'); }
+
+        // ---------- ส่งรายชื่อให้เวชสถิติลงข้อมูล ----------
+        function s40Export() {
+            if (typeof XLSX === 'undefined') { alert('❌ ไม่พบไลบรารีสำหรับสร้างไฟล์ Excel (xlsx.bundle.js)'); return; }
+            var data = window._nodiagData || [];
+            if (!data.length) { alert('ยังไม่มีข้อมูลให้บันทึก'); return; }
+
+            var cols = Object.keys(data[0]).filter(function (c) { return c !== '_bad'; });
+            var ws = XLSX.utils.json_to_sheet(data.map(function (r) {
+                var o = {};
+                cols.forEach(function (c) { o[c] = (r[c] === null || r[c] === undefined) ? '' : r[c]; });
+                return o;
+            }), { header: cols });
+
+            cols.forEach(function (c, i) {
+                var cell = ws[XLSX.utils.encode_cell({ r: 0, c: i })];
+                if (cell) cell.s = { font: { bold: true, color: { rgb: 'FFFFFF' } },
+                                     fill: { fgColor: { rgb: '2196F3' } },
+                                     alignment: { horizontal: 'center' } };
+            });
+            // แถวที่ระบบอัพเดทให้ไม่ได้ ระบายแดงไว้ให้เวชสถิติเห็นชัด
+            data.forEach(function (r, ri) {
+                (r['_bad'] || []).forEach(function (c) {
+                    var ci = cols.indexOf(c);
+                    if (ci < 0) return;
+                    var cell = ws[XLSX.utils.encode_cell({ r: ri + 1, c: ci })];
+                    if (cell) cell.s = { font: { bold: true, color: { rgb: 'B71C1C' } },
+                                         fill: { fgColor: { rgb: 'FFCDD2' } } };
+                });
+            });
+            ws['!cols'] = cols.map(function (c) {
+                var w = c.length;
+                data.forEach(function (r) {
+                    var v = String(r[c] === null || r[c] === undefined ? '' : r[c]);
+                    if (v.length > w) w = v.length;
+                });
+                return { wch: Math.min(Math.max(w + 2, 10), 55) };
+            });
+            ws['!autofilter'] = { ref: XLSX.utils.encode_range({
+                s: { r: 0, c: 0 }, e: { r: data.length, c: cols.length - 1 } }) };
+
+            var wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'ป้องกัน S40');
+            XLSX.writeFile(wb, 'ป้องกัน_S40_' + (s40Range.from || '') + '_ถึง_' + (s40Range.to || '') + '.xlsx');
+        }
+
+        // ---------- popup จัดการข้อมูล ----------
+        function openNoDiagManage() {
+            if (!(window._nodiagData || []).length) { alert('ยังไม่มีรายชื่อให้จัดการ กรุณาค้นหาก่อน'); return; }
+            s40Sel = {};
+            var ov = document.getElementById('nodiag-manage');
+            if (!ov) {
+                ov = document.createElement('div');
+                ov.id = 'nodiag-manage';
+                ov.style.cssText = 'position:fixed; inset:0; background:rgba(38,50,56,.5); z-index:9997;' +
+                                   'display:flex; align-items:center; justify-content:center; padding:24px;';
+                ov.onclick = function (e) { if (e.target === ov && !window._s40Busy) closeNoDiagManage(); };
+                document.body.appendChild(ov);
+            }
+            document.body.style.overflow = 'hidden';
+            renderNoDiagManage();
+        }
+
+        function closeNoDiagManage() {
+            var ov = document.getElementById('nodiag-manage');
+            if (ov) document.body.removeChild(ov);
+            document.body.style.overflow = '';
+        }
+
+        function s40ToggleAll(master) {
+            s40Sel = {};
+            // ติ๊กได้เฉพาะวิสิตที่มีวินิจฉัยเดิมให้ยก ที่เหลือระบบอัพเดทให้ไม่ได้
+            if (master.checked) (window._nodiagData || []).forEach(function (r) {
+                if (r['สถานะ'] === 'มีวินิจฉัยเดิมให้อัพเดท') s40Sel[String(r['VN'])] = true;
+            });
+            renderNoDiagManage();
+        }
+
+        function s40Toggle(vn, on) {
+            if (on) s40Sel[vn] = true; else delete s40Sel[vn];
+            var el = document.getElementById('s40-count');
+            if (el) el.textContent = Object.keys(s40Sel).length;
+        }
+
+        function renderNoDiagManage() {
+            var data = window._nodiagData || [];
+            var box = document.getElementById('nodiag-manage');
+            if (!box) return;
+            var picked = Object.keys(s40Sel).length;
+            var fixable = data.filter(function (r) { return r['สถานะ'] === 'มีวินิจฉัยเดิมให้อัพเดท'; }).length;
+
+            var cols = ['วันที่รับบริการ', 'HN', 'VN', 'ชื่อ-นามสกุล', 'ชื่อสิทธิ',
+                        'สถานะ', 'วินิจฉัยเดิม', 'ชื่อโรค', 'แพทย์ผู้วินิจฉัยเดิม',
+                        'วันที่วินิจฉัยเดิม', 'VN ที่วินิจฉัยเดิม'];
+            // คอลัมน์วินิจฉัยเดิมเป็นค่าที่จะถูกเขียนลงฐานข้อมูลจริง เน้นสีแดงทั้งหัวข้อและข้อมูล
+            var REDCOL = { 'วินิจฉัยเดิม': 1 };
+
+            var html =
+                '<div style="background:white; border-radius:14px; width:100%; max-width:1200px; max-height:90vh;' +
+                ' display:flex; flex-direction:column; box-shadow:0 14px 44px rgba(38,50,56,.35);">' +
+                '<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:16px 22px;' +
+                ' border-bottom:1px solid #c8e6c9; background:#e8f5e9; border-radius:14px 14px 0 0;">' +
+                  '<div style="font-size:16px; font-weight:700; color:#2e7d32;">🛠️ จัดการข้อมูลป้องกัน S40</div>' +
+                  '<button onclick="s40About()" style="padding:7px 16px; background:#e3f2fd; color:#1565c0; border:1px solid #90caf9;' +
+                  ' border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;">ℹ️ About เงื่อนไข</button>' +
+                  '<div style="margin-left:auto;">' +
+                  '<button onclick="closeNoDiagManage()"' + (window._s40Busy ? ' disabled' : '') +
+                  ' style="width:34px; height:34px; background:white; color:#546e7a; border:1px solid #cfd8dc;' +
+                  ' border-radius:8px; font-size:16px; font-weight:700; cursor:' + (window._s40Busy ? 'wait' : 'pointer') + ';">✕</button>' +
+                  '</div>' +
+                '</div>' +
+                '<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; background:#f1f8e9;' +
+                ' border-bottom:1px solid #dcedc8; padding:12px 22px;">' +
+                  '<label style="font-size:13px; color:#2e7d32; cursor:pointer; font-weight:600;">' +
+                  '<input type="checkbox" onclick="s40ToggleAll(this)"' + (picked && picked === fixable ? ' checked' : '') + '> ' +
+                  'เลือกทั้งหมดที่อัพเดทได้</label>' +
+                  '<span style="font-size:13px; color:#2e7d32;">เลือกไว้ <b id="s40-count">' + picked + '</b> จาก ' + fixable + ' วิสิตที่อัพเดทได้</span>' +
+                  '<button onclick="s40Update()"' + (window._s40Busy ? ' disabled' : '') +
+                  ' style="padding:9px 20px; background:' + (window._s40Busy ? '#bcaaa4' : '#2e7d32') + '; color:white; border:none;' +
+                  ' border-radius:8px; font-size:14px; font-weight:600; cursor:' + (window._s40Busy ? 'wait' : 'pointer') + ';">' +
+                  (window._s40Busy ? '⏳ กำลังอัพเดท...' : '💾 อัพเดทข้อมูล') + '</button>' +
+                '</div>' +
+                '<div style="flex:1; overflow:auto; padding:0 22px 6px;">' +
+                '<table style="width:100%;border-collapse:separate;border-spacing:0;font-size:14px;">' +
+                '<thead><tr style="background:linear-gradient(135deg,#66bb6a,#43a047);color:white;' +
+                ' position:sticky; top:0; z-index:1;">' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;width:44px;">เลือก</th>' +
+                  '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;">ลำดับ</th>' +
+                  cols.map(function (c) {
+                      return '<th style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;' +
+                             (REDCOL[c] ? 'background:#c62828;' : '') + '">' + esc(c) + '</th>';
+                  }).join('') +
+                '</tr></thead><tbody>';
+
+            data.forEach(function (row, idx) {
+                var vn = String(row['VN']);
+                var ok = row['สถานะ'] === 'มีวินิจฉัยเดิมให้อัพเดท';
+                var on = !!s40Sel[vn];
+                var bg = on ? '#f1f8e9' : (idx % 2 === 0 ? '#f5f9ff' : 'white');
+                html += '<tr style="background:' + bg + ';">' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' +
+                        (ok ? '<input type="checkbox" data-vn="' + esc(vn) + '"' + (on ? ' checked' : '') +
+                              ' onchange="s40Toggle(this.getAttribute(' + String.fromCharCode(39) + 'data-vn' + String.fromCharCode(39) + '), this.checked)">'
+                            : '<span title="ไม่พบวินิจฉัยเดิม ระบบอัพเดทให้ไม่ได้" style="color:#b0bec5;">—</span>') +
+                        '</td>' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' + (idx + 1) + '</td>';
+                cols.forEach(function (c) {
+                    var bad = (row['_bad'] || []).indexOf(c) !== -1;
+                    html += '<td style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;' +
+                            (bad || REDCOL[c] ? 'color:#c62828;font-weight:700;' : '') + '">' + esc(row[c]) + '</td>';
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>' +
+                '<div style="padding:12px 22px; border-top:1px solid #eceff1; text-align:right;">' +
+                  '<button onclick="closeNoDiagManage()"' + (window._s40Busy ? ' disabled' : '') +
+                  ' style="padding:9px 22px; background:#eceff1; color:#546e7a; border:none; border-radius:8px;' +
+                  ' font-size:14px; font-weight:600; cursor:' + (window._s40Busy ? 'wait' : 'pointer') + ';">ปิด</button>' +
+                '</div>' +
+                '</div>';
+            box.innerHTML = html;
+        }
+
+        async function s40Update() {
+            if (window._s40Busy) return;
+            var vns = Object.keys(s40Sel);
+            if (!vns.length) { alert('กรุณาติ๊กเลือกวิสิตที่ต้องการอัพเดทก่อน'); return; }
+
+            var cfg = JSON.parse(localStorage.getItem('dbConnection') || 'null');
+            if (!cfg) { alert('⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล'); return; }
+
+            if (!confirm('ยืนยันอัพเดทวินิจฉัยลงฐานข้อมูลจริง' + String.fromCharCode(10) +
+                         'จำนวน ' + vns.length + ' วิสิต' + String.fromCharCode(10, 10) +
+                         'ระบบจะนำวินิจฉัยหลักครั้งสุดท้ายของคนไข้แต่ละราย มา insert ลง ovstdiag ของวิสิตนั้น' + String.fromCharCode(10) +
+                         '(กดปุ่ม About เพื่อดูเงื่อนไขทั้งหมด)' + String.fromCharCode(10, 10) +
+                         'ข้อมูลที่เขียนแล้วย้อนกลับเองไม่ได้')) return;
+
+            window._s40Busy = true;
+            renderNoDiagManage();
+            try {
+                var res = await fetch(window.location.origin + '/api/fix-ssop-nodiag', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        host: cfg.host, port: cfg.port, database: cfg.database,
+                        user: cfg.user, password: cfg.password, type: cfg.type, vns: vns
+                    })
+                });
+                var d = await res.json();
+                if (!d.success) { alert('❌ ' + d.error); return; }
+
+                var codes = (d.results || []).filter(function (x) { return x.icd10; })
+                                             .map(function (x) { return x.vn + ' → ' + x.icd10; });
+                var msg = '✅ อัพเดทวินิจฉัย ' + d.added + ' วิสิต';
+                if (codes.length) msg += String.fromCharCode(10) + codes.slice(0, 8).join(String.fromCharCode(10)) +
+                                         (codes.length > 8 ? String.fromCharCode(10) + '... และอีก ' + (codes.length - 8) + ' วิสิต' : '');
+                if (d.skipped) {
+                    var why = (d.results || []).filter(function (x) { return x.skip; })
+                        .map(function (x) { return x.vn + ': ' + x.skip; });
+                    msg += String.fromCharCode(10) + 'ข้าม ' + d.skipped + ' วิสิต' +
+                           String.fromCharCode(10) + why.slice(0, 5).join(String.fromCharCode(10));
+                }
+                if (d.failed) msg += String.fromCharCode(10) + '❌ ไม่สำเร็จ ' + d.failed + ' วิสิต:' +
+                                     String.fromCharCode(10) + (d.errors || []).join(String.fromCharCode(10));
+                alert(msg);
+
+                s40Sel = {};
+                await searchNoDiag(s40Range.from, s40Range.to);
+                window._s40Busy = false;
+                if (!(window._nodiagData || []).length) closeNoDiagManage();
+                else renderNoDiagManage();
+            } catch (e) {
+                alert('❌ ' + e.message);
+            } finally {
+                window._s40Busy = false;
+                renderNoDiagManage();
+            }
+        }
+
+        function renderNoFinance(dateFrom, dateTo) {
+            var data = window._nofinData || [];
+            var area = document.getElementById('content-area');
+
+            if (!data.length) {
+                showMenuMessage('✅ ไม่พบรายการที่ต้องแก้ไข',
+                    'ทุกวิสิตสิทธิประกันสังคมที่ออกใบแจ้งหนี้แล้ว มีเลขการเงินครบทุกรายการ');
+                return;
+            }
+
+            // ช่องที่ต้องเน้นสีแดง คือจำนวนรายการและยอดเงินรายการเลขว่าง
+            var RED = { 'รายการเลขการเงินว่าง': 1, 'รายการเลขว่าง (paidst 02)': 1, 'ยอดเงินรายการเลขว่าง': 1 };
+            var cols = Object.keys(data[0]);
+
+            var html = '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">' +
+                '<div style="font-size:16px;font-weight:700;color:#1565c0;">' +
+                '🛡️ ป้องกัน T32 / T33 / T45 (' + data.length.toLocaleString() + ' วิสิต) ' +
+                '<span style="font-size:13px;color:#546e7a;">' + esc(dateFrom || '') + ' ถึง ' + esc(dateTo || '') + '</span>' +
+                '</div>' +
+                '<button onclick="openMenuAbout()" style="padding:7px 16px; background:#e3f2fd; color:#1565c0;' +
+                ' border:1px solid #90caf9; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;">' +
+                'ℹ️ About</button>' +
+                '<button onclick="openNoFinanceManage()" style="padding:9px 18px; background:linear-gradient(135deg,#43a047,#2e7d32);' +
+                ' color:white; border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">' +
+                '🛠️ จัดการข้อมูลป้องกัน T32 / T33 / T45</button>' +
+                '</div>' +
+                '<div style="margin-bottom:10px;padding:8px 12px;background:#fff8e1;border:1px solid #ffe082;' +
+                'border-radius:9px;font-size:12.5px;color:#795548;line-height:1.5;">' +
+                'วิสิตสิทธิประกันสังคมที่ออกใบแจ้งหนี้ใน <b>rcpt_debt</b> ไปแล้ว ' +
+                'แต่ยังมีรายการใน <b>opitemrece</b> ที่ <b>finance_number</b> ว่างอยู่<br>' +
+                'ยอดในใบแจ้งหนี้จึงไม่ตรงกับรายการค่าใช้จ่ายจริง เป็นเหตุให้ติด T32 / T33 / T45 ตอนส่งเบิก' +
+                '</div>' +
+                '<div style="overflow-x:auto;">' +
+                '<table style="width:100%;border-collapse:collapse;font-size:14px;">' +
+                '<thead><tr style="background:linear-gradient(135deg,#42a5f5,#2196f3);color:white;">' +
+                '<th style="padding:8px;border:1px solid #e3f2fd;text-align:center;">ลำดับ</th>' +
+                cols.map(function (c) {
+                    return '<th style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;">' + esc(c) + '</th>';
+                }).join('') +
+                '</tr></thead><tbody>';
+
+            data.forEach(function (row, idx) {
+                var bg = idx % 2 === 0 ? '#f5f9ff' : 'white';
+                html += '<tr style="background:' + bg + ';">' +
+                        '<td style="padding:8px;border:1px solid #e3f2fd;text-align:center;">' + (idx + 1) + '</td>';
+                cols.forEach(function (c) {
+                    var bad = RED[c] && Number(row[c]) > 0;
+                    html += '<td style="padding:8px;border:1px solid #e3f2fd;white-space:nowrap;' +
+                            (bad ? 'background:#ffebee;color:#c62828;font-weight:700;' : '') + '">' +
+                            esc(row[c]) + '</td>';
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>';
+            area.innerHTML = html;
+        }
     </script>
 </body>
 </html>
