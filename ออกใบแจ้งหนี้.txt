@@ -1,0 +1,133 @@
+นี่คือ SQL ทุก step ของการออกใบแจ้งหนี้ (ใช้ {VN} แทน VN จริง, {TR_LIST_ID}, {CR_LIST_ID}, {FINANCE_NUMBER}, {DEBT_ID}, {VERCODE} แทนค่าที่ได้จากแต่ละ step):
+
+Step 1 — สร้าง opd_opi_fn_tr_list
+
+
+INSERT INTO opd_opi_fn_tr_list(opd_opi_fn_tr_list_id, opd_opi_fn_tr_date, opd_opi_fn_tr_time, vn, transfer_amount, opd_opi_fn_tr_staff)
+SELECT get_serialnumber('opd_opi_fn_tr_list_id'), o.vstdate, o.vsttime, o.vn, v.uc_money, o.staff
+FROM vn_stat v, ovst o
+WHERE v.vn = o.vn AND o.vn = '{VN}';
+
+-- ดึง ID ที่ได้
+SELECT opd_opi_fn_tr_list_id FROM opd_opi_fn_tr_list WHERE vn = '{VN}' ORDER BY opd_opi_fn_tr_list_id DESC LIMIT 1;
+-- → ได้ {TR_LIST_ID}
+Step 2 — opd_opi_hos_guid_transfer (real hos_guid จาก opitemrece)
+
+
+INSERT INTO opd_opi_hos_guid_transfer(opi_guid, hos_guid, vn, opd_opi_fn_tr_list_id)
+SELECT oi.hos_guid, oi.hos_guid, oi.vn, {TR_LIST_ID}
+FROM opitemrece oi
+WHERE oi.vn = '{VN}' AND (oi.finance_number IS NULL OR oi.finance_number = '');
+Step 3 — opd_opi_fn_tr_detail
+
+
+INSERT INTO opd_opi_fn_tr_detail(opd_opi_fn_tr_detail_id, opd_opi_fn_tr_list_id, income, pttype,
+    amount_paidst_01, amount_paidst_02, amount_paidst_03, total_amount,
+    amount_paidst_04, process_order, amount_paidst_04a, amount_paidst_04b)
+SELECT get_serialnumber('opd_opi_fn_tr_detail_id'), {TR_LIST_ID}, op.income, op.pttype,
+    SUM(CASE WHEN op.paidst='01' THEN op.sum_price ELSE 0 END),
+    SUM(CASE WHEN op.paidst='02' THEN op.sum_price ELSE 0 END),
+    SUM(CASE WHEN op.paidst='03' THEN op.sum_price ELSE 0 END),
+    SUM(op.sum_price), '0', '1000', '0', '0'
+FROM opitemrece op
+WHERE op.vn = '{VN}'
+GROUP BY op.income, op.pttype;
+Step 4 — opd_opi_finance_summary
+
+
+INSERT INTO opd_opi_finance_summary(opd_opi_finance_summary_id, vn, income,
+    total_paidst_01, total_paidst_02, total_paidst_03, total_paidst_04,
+    total_amount, clear_amount, balance_amount,
+    total_balance_01, total_balance_02, total_balance_03, total_balance_04,
+    pttype, status_ok, total_paidst_04a, total_paidst_04b, total_balance_04a, total_amount_a)
+SELECT get_serialnumber('opd_opi_finance_summary_id'), op.vn, op.income,
+    SUM(CASE WHEN op.paidst='01' THEN op.sum_price ELSE 0 END),
+    SUM(CASE WHEN op.paidst='02' THEN op.sum_price ELSE 0 END),
+    SUM(CASE WHEN op.paidst='03' THEN op.sum_price ELSE 0 END),
+    '0', SUM(op.sum_price), '0', SUM(op.sum_price),
+    SUM(CASE WHEN op.paidst='01' THEN op.sum_price ELSE 0 END),
+    SUM(CASE WHEN op.paidst='02' THEN op.sum_price ELSE 0 END),
+    SUM(CASE WHEN op.paidst='03' THEN op.sum_price ELSE 0 END),
+    '0', op.pttype, 'N', '0', '0',
+    SUM(CASE WHEN op.paidst='02' THEN op.sum_price ELSE 0 END),
+    SUM(CASE WHEN op.paidst='02' THEN op.sum_price ELSE 0 END)
+FROM opitemrece op
+WHERE op.vn = '{VN}'
+GROUP BY op.pttype, op.vn, op.income;
+Step 5 — opd_opi_fn_cr_list
+
+
+INSERT INTO opd_opi_fn_cr_list(opd_opi_fn_cr_list_id, vn, pttype,
+    opd_opi_fn_cr_date, opd_opi_fn_cr_time, opd_opi_fn_cr_staff,
+    clear_amount, finance_number, status_ok)
+SELECT get_serialnumber('opd_opi_fn_cr_list_id'), o.vn, vp.pttype,
+    o.vstdate, o.vsttime, o.staff, v.uc_money,
+    get_serialnumber('finance_number'), 'Y'
+FROM vn_stat v, ovst o, visit_pttype vp
+WHERE v.vn = o.vn AND vp.vn = o.vn AND o.vn = '{VN}';
+
+-- ดึง ID และ finance_number ที่ได้
+SELECT opd_opi_fn_cr_list_id, finance_number FROM opd_opi_fn_cr_list WHERE vn = '{VN}' ORDER BY opd_opi_fn_cr_list_id DESC LIMIT 1;
+-- → ได้ {CR_LIST_ID}, {FINANCE_NUMBER}
+Step 5.5 — link tr_detail → cr_list (HOSxP cancel chain)
+
+
+UPDATE opd_opi_fn_tr_detail
+SET opd_opi_fn_cr_list_id = {CR_LIST_ID}
+WHERE opd_opi_fn_tr_list_id = {TR_LIST_ID}
+AND (opd_opi_fn_cr_list_id IS NULL OR opd_opi_fn_cr_list_id = 0);
+Step 6 — opd_opi_fn_cr_detail
+
+
+INSERT INTO opd_opi_fn_cr_detail(opd_opi_fn_cr_detail_id, opd_opi_fn_cr_list_id,
+    income, amount_paidst_02, amount_paidst_04, total_amount, original_total_amount)
+SELECT get_serialnumber('opd_opi_fn_cr_detail_id'), {CR_LIST_ID}, op.income,
+    SUM(CASE WHEN op.paidst='02' THEN op.sum_price ELSE 0 END),
+    '0',
+    SUM(CASE WHEN op.paidst='02' THEN op.sum_price ELSE 0 END),
+    SUM(CASE WHEN op.paidst='02' THEN op.sum_price ELSE 0 END)
+FROM opitemrece op
+WHERE op.vn = '{VN}'
+GROUP BY op.income;
+
+
+Step 7 — rcpt_debt
+
+
+INSERT INTO rcpt_debt(debt_id, vn, hn, debt_date, debt_time, staff, amount, pt_type,
+    computer, finance_number, pttype, discount_amount, total_amount,
+    debt_date_time, debt_doc_id, department, special_discount_amount, ofc_paid_amount, sss_approval_code)
+SELECT get_serialnumber('rcpt_debt_id'), op.vn, op.hn, op.vstdate, op.vsttime, op.staff,
+    SUM(CASE WHEN op.paidst='02' THEN op.sum_price ELSE 0 END),
+    'OPD', 'App precheck export', '{FINANCE_NUMBER}', op.pttype,
+    SUM(op.discount),
+    SUM(CASE WHEN op.paidst='02' THEN op.sum_price ELSE 0 END),
+    (CONCAT(op.vstdate::text,' ',op.vsttime::text))::timestamp,
+    CONCAT(op.pttype,'/',ROW_NUMBER() OVER (ORDER BY op.pttype)),
+    'OPD', '0', '0', '{VERCODE}'
+FROM opitemrece op
+WHERE op.vn = '{VN}'
+GROUP BY op.vn, op.hn, op.vstdate, op.vsttime, op.staff, op.pttype;
+
+-- ดึง debt_id ที่ได้
+SELECT debt_id FROM rcpt_debt WHERE vn = '{VN}' ORDER BY debt_id DESC LIMIT 1;
+-- → ได้ {DEBT_ID}
+Step 8 — rcpt_debt_detail
+
+
+INSERT INTO rcpt_debt_detail(debt_id, income, amount, discount, total_amount, special_discount)
+SELECT {DEBT_ID}, op.income,
+    SUM(CASE WHEN op.paidst='02' THEN op.sum_price ELSE 0 END),
+    SUM(op.discount),
+    SUM(CASE WHEN op.paidst='02' THEN op.sum_price ELSE 0 END),
+    '0'
+FROM opitemrece op
+WHERE op.vn = '{VN}'
+GROUP BY op.income;
+Step 9 — mark opitemrece ว่าถูก bill แล้ว
+
+
+UPDATE opitemrece
+SET finance_number = '{FINANCE_NUMBER}'
+WHERE vn = '{VN}'
+AND (finance_number IS NULL OR finance_number = '');

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<title>สรุปการดัก C (CSOP/CIPN) เพื่อทำตัวตรวจสอบ</title>
+<style>
+:root{ --teal:#0f766e; --teal-d:#0a4f49; --bd:#d9e0de; --bg:#f6f8f7; --ink:#1a2226; }
+*{box-sizing:border-box}
+body{font-family:'Segoe UI','Tahoma',sans-serif;max-width:980px;margin:24px auto;padding:0 20px;color:var(--ink);line-height:1.6;background:var(--bg)}
+h1{color:var(--teal);font-size:26px;margin-bottom:2px}
+.sub{color:#5a6b67;font-size:14px;margin-bottom:18px}
+h2{color:#fff;background:var(--teal-d);font-size:17px;margin:26px 0 0;padding:8px 14px;border-radius:8px 8px 0 0}
+table{border-collapse:collapse;width:100%;background:#fff;border:1px solid var(--bd);border-top:none;margin:0 0 6px}
+th,td{border:1px solid var(--bd);padding:7px 11px;text-align:left;font-size:14px;vertical-align:top}
+th{background:#eaf4f2;color:var(--teal-d);white-space:nowrap}
+code{font-family:Consolas,monospace;background:#eef1f0;padding:1px 6px;border-radius:4px;font-size:13px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:10px;white-space:nowrap}
+.t-auto{background:#d1e7dd;color:#0f5132}
+.t-btn{background:#cfe2ff;color:#084298}
+.t-etl{background:#e2d9f3;color:#41277a}
+.t-hosxp{background:#fff3cd;color:#664d03}
+.t-todo{background:#f8d7da;color:#842029}
+.t-warn{background:#e2e3e5;color:#41464b}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 18px}
+.logic{background:#0b1f1d;color:#d7efe9;border-radius:10px;padding:16px 18px;font-family:Consolas,monospace;font-size:14px;line-height:1.9;white-space:pre-wrap}
+.note{background:#fff;border:1px solid var(--bd);border-left:4px solid var(--teal);border-radius:8px;padding:12px 16px;margin:14px 0;font-size:14px}
+.mono{font-family:Consolas,monospace}
+b{color:var(--teal-d)}
+footer{margin:28px 0 10px;color:#7a8a86;font-size:12px;text-align:center}
+@media print{ body{background:#fff;margin:0;max-width:none} h2{-webkit-print-color-adjust:exact;print-color-adjust:exact} table,th{-webkit-print-color-adjust:exact;print-color-adjust:exact} .logic{-webkit-print-color-adjust:exact;print-color-adjust:exact} }
+</style></head><body>
+
+<h1>สรุปการดัก C (CSOP / CIPN)</h1>
+<div class="sub">เพื่อใช้ทำ "ตัวตรวจสอบ" (checker) &middot; ดึงจากโค้ดจริง csop_precheck_defs.php / csop_autofix.php / csop_queries.php &middot; อัปเดต 24 ก.ย. 2569 (เครื่องมือ ma v2.68)</div>
+
+<div class="legend">
+  <span class="tag t-auto">อัตโนมัติ</span>
+  <span class="tag t-btn">ปุ่มในเครื่องมือ</span>
+  <span class="tag t-etl">กันที่ต้นทาง (ETL)</span>
+  <span class="tag t-hosxp">ต้องแก้ที่ HOSxP</span>
+  <span class="tag t-todo">ยังไม่ได้ทำ</span>
+  <span class="tag t-warn">warning ไม่บล็อก</span>
+</div>
+
+<div class="note">ต่างจากฝั่ง SSOP ตรงที่ CSOP มี <b>ตัวตรวจก่อนสร้างไฟล์ 91 รหัส</b> (csop_precheck_defs.php) อยู่แล้ว หน้านี้จึงสรุปว่า "ตรวจแล้วแก้ต่อได้แค่ไหน" ไม่ใช่แค่ "ดักอะไรได้บ้าง"</div>
+
+<h2>กลุ่ม 1 &mdash; ระบบดักให้อัตโนมัติ (ตอนเปิดหน้า "ติดตามสถานะ" / ตอนสร้างไฟล์)</h2>
+<table>
+<tr><th>รหัส</th><th>ความหมาย</th><th>ระบบทำอะไร</th></tr>
+<tr><td><code>T02</code> / <code>R01</code></td><td>ใบที่ สกส. รับไปแล้ว (Stat=A) ส่งซ้ำไม่ได้</td><td><span class="tag t-auto">auto</span> ตัวสร้างไฟล์ไม่หยิบมา แต่ยังเก็บไว้ในประวัติ</td></tr>
+<tr><td><code>A00</code>-<code>A06</code></td><td>ใบ 50 บาทที่ติดตระกูล A ไม่คุ้มตามเก็บ</td><td><span class="tag t-auto">auto</span> ปิดเคส (process_ok='X') เปิดคืนได้</td></tr>
+<tr><td><code>ABRT</code></td><td>ใบที่การเงินยกเลิกแล้ว แต่ค้างในชุดที่เตรียมไว้</td><td><span class="tag t-auto">auto</span> เก็บกวาดออกจาก staging (การเงินออกใบใหม่แทนแล้ว)</td></tr>
+<tr><td>&mdash;</td><td>นำเข้าไฟล์ตอบกลับผิดงวด / เก่ากว่าผลที่มีอยู่</td><td><span class="tag t-auto">auto</span> ข้ามใบนั้น ไม่เขียนทับผลงวดใหม่ + แจ้งจำนวนที่ข้าม</td></tr>
+<tr><td>&mdash;</td><td>สิทธิที่เบิกทางอื่นอยู่แล้ว (ฟอกไต / สิทธิ 07)</td><td><span class="tag t-auto">auto</span> ตัวดึงข้อมูลไม่ดึงมาตั้งแต่ต้น</td></tr>
+<tr><td>&mdash;</td><td>ใบที่มีรายการซึ่งเคยถูก สกส. ตีกลับมาก่อน</td><td><span class="tag t-warn">เตือน</span> ไม่บล็อก (จาก ovst_sks_reject_hist_ma)</td></tr>
+</table>
+
+<h2>กลุ่ม 2 &mdash; ปุ่มแก้ในเครื่องมือ (คลิกแล้ว re-export ผ่าน) &mdash; 19 รหัส</h2>
+<table>
+<tr><th>รหัส</th><th>ความหมาย</th><th>ปุ่ม</th></tr>
+<tr><td><code>T33</code> / <code>T45</code> / <code>T32</code></td><td>Amount ≠ Claim + Paid + Other</td><td><span class="tag t-btn">ปุ่ม</span> คิดยอดหัวบิลใหม่จากบรรทัดจริง (ยึด Σ ChargeAmt)</td></tr>
+<tr><td><code>R02</code> / <code>R04</code> / <code>R06</code></td><td>ยอดหัวใบจ่ายยา ≠ รายการยา</td><td><span class="tag t-btn">ปุ่ม</span> คิดยอดใหม่ + ตัดใบจ่ายยาที่ไม่เหลือรายการ</td></tr>
+<tr><td><code>R33</code></td><td>ผลรวมยา (หมวด 3/4/5) ≠ ผลรวมใบจ่ายยา</td><td><span class="tag t-btn">ปุ่ม</span> ยึด Dispensing ปรับยอด+จำนวนหัวบิลตาม</td></tr>
+<tr><td><code>S40</code> / <code>T52</code></td><td>บริการไม่มีวินิจฉัย / ทั้งใบไม่มี OPDx</td><td><span class="tag t-btn">ปุ่ม</span> เติม Dx จากประวัติคนไข้ (ย้อน 365 วัน)</td></tr>
+<tr><td><code>S19</code> / <code>S21</code></td><td>หมวด B ไม่ได้ชี้ SvRefID ไปแถว Class = OP</td><td><span class="tag t-btn">ปุ่ม</span> ผูก SvRefID ตามกติกาไฟล์ที่ สกส. รับแล้ว</td></tr>
+<tr><td><code>S48</code> / <code>S15</code> / <code>R21</code></td><td>เลข ว. (SvPID / ผู้สั่งยา) ว่างหรือใช้ไม่ได้</td><td><span class="tag t-btn">ปุ่ม</span> ใช้เลข ว. จริงก่อน ไม่มี/เคยติด R21 → -99999</td></tr>
+<tr><td><code>D34</code></td><td>DispensedItems ไม่มีชื่อรายการ (ว่างแถวเดียว ตกทั้งแฟ้ม)</td><td><span class="tag t-btn">ปุ่ม</span> หาชื่อจาก s_drugitems ไม่เจอจึงใช้รหัสแทนชื่อ</td></tr>
+<tr><td><code>TT1</code></td><td>CodeSet วินิจฉัยไม่ตรงทะเบียน ICD-10-TM</td><td><span class="tag t-btn">ปุ่ม</span> TT เฉพาะรหัสในทะเบียน ที่เหลือ IT</td></tr>
+<tr><td><code>M00</code></td><td>รายการไม่มีรหัสค่ารักษาและไม่คิดเงิน</td><td><span class="tag t-btn">ปุ่ม</span> ลบเฉพาะแถว ChargeAmt = 0 (แถวคนไข้จ่ายเองคงไว้)</td></tr>
+<tr><td><code>T84</code></td><td>ค่าบริการ 50 บาท ห้ามเบิกคู่กับหัตถการบางอย่าง</td><td><span class="tag t-btn">ปุ่ม</span> ClaimAmount = 0 ยกยอดไป OtherPay (ไม่ลบบรรทัด)</td></tr>
+<tr><td><code>T02</code> / <code>ABRT</code></td><td>ใบรับแล้ว / ใบที่ยกเลิก ค้างในชุด</td><td><span class="tag t-btn">ปุ่ม</span> เก็บกวาดก่อนสร้างไฟล์</td></tr>
+</table>
+
+<h2>กลุ่ม 3 &mdash; กันไว้ที่ต้นทาง (ETL) แล้ว → ดึงข้อมูลใหม่แล้วหาย</h2>
+<table>
+<tr><th>รหัส</th><th>ความหมาย</th><th>วิธีกัน</th></tr>
+<tr><td><code>S40</code> / <code>T52</code></td><td>visit ไม่มีวินิจฉัยของตัวเอง</td><td>ยืม principal dx ของคนไข้คนเดียวกัน ย้อน 365 วัน / ล่วงหน้า 30 วัน</td></tr>
+<tr><td><code>S54</code> / <code>S55</code></td><td>รหัสแผนไทย/แผนจีน (U6x, U7x) ไม่ใช่ ICD-10</td><td>ตัดออกจาก OPDx แล้วใช้วินิจฉัยอื่นหรือยืมแทน</td></tr>
+<tr><td><code>J01</code> / <code>K01</code> / <code>M01</code></td><td>billcode สมมติ XXX14 / XXX15</td><td>ใช้รหัสจริงจากแท็บเบิกตามสิทธิของรายการนั้น</td></tr>
+<tr><td><code>G05</code> / <code>G09</code></td><td>หมวดสินค้า (PrdCat) ไม่ตรงทะเบียน สกส.</td><td>ใช้หมวดจาก Drug Catalog ของ สกส. ก่อนค่าใน HOSxP</td></tr>
+<tr><td><code>F80</code></td><td>จำนวนวันจ่ายยา (SupplyFor) ว่าง</td><td>จำนวน ÷ (ขนาดต่อครั้ง × ครั้งต่อวัน) อ่านจากวิธีใช้ยาที่หมอสั่ง</td></tr>
+<tr><td><code>G02</code></td><td>เหตุผลการใช้ยานอกบัญชียาหลัก</td><td>ที่หมอบันทึก &gt; ค่าตั้งต้นรายตัวยา &gt; EB (เฉพาะหมวด 17)</td></tr>
+<tr><td><code>T84</code> / <code>T72</code> / <code>T73</code></td><td>รายการที่เบิกไม่ได้แต่ส่งไปขอเบิก</td><td>ClaimAmount = 0 ยกยอดไป OtherPay ตามทะเบียนรายการไม่ขอเบิก</td></tr>
+<tr><td><code>K01</code> / <code>F14</code> / <code>F9C</code> / <code>T85</code></td><td>ทันตกรรม / BCG / ยาเกินอัตรา / รายการต้องห้าม</td><td>ย้ายไป OtherPay แบบมีเงื่อนไข "เฉพาะใบที่เคยติดรหัสนี้"</td></tr>
+<tr><td><code>L03</code> / <code>X02</code> / <code>K02</code> / <code>Q02</code></td><td>ขอเบิกเกินอัตรากรมบัญชีกลาง</td><td>ตัดยอดเท่าอัตรากรม ส่วนเกินเป็นจ่ายอื่น</td></tr>
+<tr><td><code>G01</code> / <code>G08</code></td><td>ยาราคา 0 ไม่มีรหัส TMT (ยาบริจาค / ยาเดิมผู้ป่วย)</td><td>ไม่ส่งในใบจ่ายยา (ยาที่มีแมปยาไว้ไม่ตัด)</td></tr>
+<tr><td>&mdash;</td><td>ห้ามส่งรหัสยาตัวแทนที่ราคาเท่ากัน</td><td>ปิดถาวรตั้งแต่ v2.61 &mdash; ส่งตามจริง แล้วส่ง Drug Catalog เพิ่มแทน</td></tr>
+</table>
+
+<h2>กลุ่ม 4 &mdash; ยังต้องแก้ที่ HOSxP / หน่วยงาน (เครื่องมือทำไม่ได้)</h2>
+<table>
+<tr><th>รหัส</th><th>ความหมาย</th><th>ทำไมแก้เองไม่ได้</th></tr>
+<tr><td><code>A03</code> / <code>A04</code> / <code>A06</code></td><td>เลขอนุมัติรูดบัตรไม่ตรงกับที่ สกส. มี</td><td><span class="tag t-hosxp">การเงิน</span> ต้องมีรายงาน EDC ครบทุกเครื่องรูดบัตร (ตอนนี้ยังขาดบางเครื่อง)</td></tr>
+<tr><td><code>G01</code> / <code>G05</code> / <code>G07</code> / <code>G10</code></td><td>ยาไม่อยู่ในทะเบียนยาของ สกส.</td><td><span class="tag t-hosxp">ห้องยา</span> ต้องส่งทะเบียนยา (แฟ้ม APPROVED) เพิ่ม</td></tr>
+<tr><td><code>K01</code></td><td>ทันตกรรมไม่มีรหัสค่ารักษาที่กรมรับ</td><td><span class="tag t-hosxp">ทันตกรรม</span> ETL ย้ายไป OtherPay ให้ผ่านได้ แต่ของจริงต้องตั้ง billcode</td></tr>
+<tr><td><code>S40</code> / <code>T52</code></td><td>คนไข้ไม่เคยมีวินิจฉัยให้ยืมเลย</td><td><span class="tag t-hosxp">เวชระเบียน</span> ต้องลงวินิจฉัยใน HOSxP</td></tr>
+<tr><td><code>S54</code> / <code>S55</code></td><td>รหัสแผนไทย/แผนจีนที่ไม่มีรหัสมาตรฐานคู่</td><td><span class="tag t-hosxp">เวชระเบียน</span> เปลี่ยนเป็นรหัสมาตรฐาน</td></tr>
+</table>
+
+<h2>กลุ่ม 5 &mdash; ยังไม่ได้ทำ (งานต่อ)</h2>
+<table>
+<tr><th>รหัส</th><th>ความหมาย</th><th>สถานะ</th></tr>
+<tr><td><code>V02</code></td><td>แล็บ COVID ต้องมีรหัสเงื่อนไขใน AuthCode</td><td><span class="tag t-todo">ยังไม่ทำ</span> ต้องได้ไฟล์ที่ผ่านจริงมาดูรูปแบบก่อน</td></tr>
+<tr><td><code>F9C</code></td><td>เบิกยาเกินเพดานราคาของกรม</td><td><span class="tag t-todo">ยังไม่ทำ</span> ETL ย้าย OtherPay เป็นทางลัด ของจริงต้องได้ตารางเพดานราคายา</td></tr>
+<tr><td><code>642</code> / <code>648</code> / <code>602</code> / <code>350</code> (CIPN)</td><td>หมวด 01/02 ClaimCat/ClaimUp/DateRev ไม่ตรงอัตรากรม</td><td><span class="tag t-todo">รอไฟล์</span> 30 ใบ &mdash; เขียนตัวแก้ได้ทันทีที่ได้อัตราค่ารักษากรมบัญชีกลางฉบับใหม่</td></tr>
+<tr><td><code>807</code> / <code>254</code> (CIPN)</td><td>หัตถการซ้ำ / เวลาสิ้นสุดก่อนเริ่ม</td><td><span class="tag t-todo">ยังไม่ทำ</span> ดักได้เลย ไม่ต้องรอข้อมูลจากใคร</td></tr>
+<tr><td><code>525</code> / <code>526</code> / <code>212</code> (CIPN)</td><td>วินิจฉัยไม่สอดคล้องข้อบ่งชี้ / หัตถการ</td><td><span class="tag t-hosxp">เวชระเบียน</span> ลงวินิจฉัยตามข้อบ่งชี้</td></tr>
+<tr><td><code>661</code>-<code>663</code> (CIPN)</td><td>รหัสแล็บไม่อยู่ในทะเบียนของ สกส.</td><td><span class="tag t-hosxp">ห้องแล็บ</span> ส่ง Lab Catalog</td></tr>
+<tr><td><code>836</code> / <code>837</code> / <code>83B</code></td><td>warning</td><td><span class="tag t-warn">ไม่บล็อก</span> ไม่ทำให้ใบตก แสดงเป็นสีเหลืองในหน้าติดตามสถานะ</td></tr>
+</table>
+
+<h2>CIPN (ผู้ป่วยในข้าราชการ) &mdash; ตอนนี้ทำอะไรให้แล้วบ้าง</h2>
+<table>
+<tr><th>เรื่อง</th><th>ระบบทำอะไร</th></tr>
+<tr><td>ข้อความยาวเกินช่อง (auth code / วันที่)</td><td><span class="tag t-auto">auto</span> ตัดก่อนส่ง กันไฟล์ล้มทั้งแฟ้มตั้งแต่ชั้น ACK</td></tr>
+<tr><td>วินิจฉัยไม่มีเลขใบประกอบวิชาชีพ</td><td><span class="tag t-auto">auto</span> ใช้ของแพทย์คนอื่นใน AN เดียวกัน</td></tr>
+<tr><td>คนไข้เสียชีวิต / รายการไม่มีชื่อ / สิทธิ 07</td><td><span class="tag t-auto">auto</span> BillGrCS = 03 / ตัดรายการไม่มีชื่อ / ไม่ส่งสิทธิ 07</td></tr>
+<tr><td>รหัส LAB ที่ รพ. มี 2 รหัสสำหรับรายการเดียวกัน</td><td><span class="tag t-etl">ETL</span> แมปเป็นรหัสเดียวก่อนส่ง</td></tr>
+<tr><td>ตัวดักก่อนส่ง</td><td><span class="tag t-todo">ช่องว่างใหญ่สุด</span> มีแค่เตือนใบที่มีรายการเคยถูกตีกลับ &mdash; ยังไม่มีชุด precheck แบบ 91 รหัสของ CSOP</td></tr>
+</table>
+
+<h2>ตรรกะสำหรับสร้าง "ตัวตรวจสอบ" (เขียน checker ได้เลย)</h2>
+<div class="note">หัวใจ: <b>ตัดรหัสที่เครื่องมือจัดการเองออกก่อน แล้วดูว่าเหลือ "รหัสบล็อกจริง (hard)" ไหม</b> &mdash; ถ้าไม่เหลือ = ส่งใหม่ผ่านได้โดยไม่ต้องพึ่งหน่วยงานอื่น</div>
+<div class="logic">ปุ่ม = T33 T45 R02 R04 R06 S40 M00 S21 S19 T02 ABRT TT1 D34 S48 S15 R33 T84 T52 R21   (19 รหัส)
+ETL  = S54 S55 J01 M01 G05 G09 F80 G02 T72 T73 K01 F14 F9C T85 L03 X02 K02 Q02 G01 G08
+รับแล้ว = T02 R01
+
+hard = รหัสทั้งหมด  &minus;  ปุ่ม  &minus;  ETL  &minus;  รับแล้ว  &minus;  warning (83x ของ CIPN)
+
+ถ้า  ทุกตัวอยู่ใน "รับแล้ว"        -&gt;  สกส. รับไปแล้ว ไม่ต้องทำอะไร
+ถ้า  hard เป็นตระกูล A ล้วน
+        และยอดใบ &lt;= 50 บาท        -&gt;  ปิดเคสอัตโนมัติ
+        และยอดใบ &gt; 50 บาท         -&gt;  รอรายงาน EDC / การเงินแก้เลขอนุมัติ   [เหลือง]
+ถ้า  hard ว่าง และมีรหัสกลุ่มปุ่ม  -&gt;  กด "แก้อัตโนมัติ" แล้วส่งใหม่           [เขียว]
+ถ้า  hard ว่าง และไม่มีรหัสปุ่ม    -&gt;  ดึงข้อมูลใหม่แล้วส่งได้เลย (ETL กันแล้ว) [ฟ้า]
+ไม่งั้น (hard ไม่ว่าง)            -&gt;  ต้องแก้ที่ HOSxP / หน่วยงาน            [เหลือง]</div>
+
+<div class="note">
+<b>ลองจัดกลุ่มจริงกับงวด 9121001</b> (ใบที่บันทึกรหัสตีกลับไว้ในงวดนี้ 285 ใบ)<br>
+&bull; กดปุ่มแก้แล้วส่งใหม่ &mdash; <b>70 ใบ</b> <span class="mono">(เช่น T84 → hard ว่าง)</span><br>
+&bull; ดึงข้อมูลใหม่แล้วส่งได้เลย &mdash; <b>14 ใบ</b> <span class="mono">(เช่น F9C, S54 → hard ว่าง)</span><br>
+&bull; ตระกูล A รอ EDC/การเงิน &mdash; <b>186 ใบ</b> <span class="mono">(A04 → hard = A04)</span><br>
+&bull; ต้องแก้ที่ HOSxP/หน่วยงาน &mdash; <b>15 ใบ</b> <span class="mono">(G10 → hard = G10 ทะเบียนยา)</span>
+</div>
+
+<div class="note">
+<b>ข้อต่างที่ต้องระวังตอนเขียน checker</b><br>
+&bull; CSOP มีตัวตรวจก่อนส่งอยู่แล้ว <b>91 รหัส</b> (csop_precheck_defs.php) &mdash; checker ควรเรียกใช้ชุดเดิม ไม่เขียนกฎซ้ำ<br>
+&bull; รหัสเดียวกันอยู่ได้ทั้งกลุ่ม 3 และ 4 (เช่น <span class="mono">K01, F9C</span>) เพราะ ETL มีทางลัดให้ผ่าน แต่ต้นเหตุจริงยังอยู่ที่ HOSxP<br>
+&bull; ตระกูล A ไม่ใช่ปัญหาข้อมูลในแอป ต้องเทียบกับรายงานรูดบัตร EDC ก่อนเสมอ<br>
+&bull; ฝั่ง CIPN ยังไม่มี precheck &mdash; เริ่มจาก 807 (หัตถการซ้ำ) กับ 254 (เวลากลับกัน) ที่ทำได้ทันที
+</div>
+
+<footer>BMS &middot; CSOP/CIPN Export &middot; เอกสารภายในสำหรับทำตัวตรวจสอบ &middot; ตรวจทานกับโค้ดจริงก่อนใช้อ้างอิง</footer>
+</body></html>
