@@ -30,6 +30,15 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 
+// opitemrece.hos_guid เป็น primary key ชนิด varchar(38) และไม่มีค่าเริ่มต้นให้
+// HOSxP เก็บเป็น GUID ตัวพิมพ์ใหญ่ในวงเล็บปีกกา เช่น {F26FE607-5FE1-47A1-B45F-8435569ABA15}
+// ทุกครั้งที่ Tools เพิ่มบรรทัดค่าใช้จ่าย ต้องสร้างค่านี้ไปด้วย ไม่งั้นจะติด not-null
+// และห้ามใช้ค่าคงที่ซ้ำกัน เพราะเป็น primary key ทั้งยังเป็นตัวอ้างอิงของ opi_dispense
+// กับ opd_opi_hos_guid_transfer ตอนยกเลิกรายการ
+function newHosGuid() {
+    return '{' + crypto.randomUUID().toUpperCase() + '}';
+}
+
 const app = express();
 const PORT = 3002;
 
@@ -9924,6 +9933,7 @@ app.post('/api/add-feeschedule-dental-anc-missing', async (req, res) => {
                         const price = Number(it.price || 0);
 
                         const want = {
+                            hos_guid: newHosGuid(),
                             vn: v.vn, hn: v.hn, vstdate: v.vstdate, vsttime: v.vsttime,
                             icode: it.icode, qty: 1, unitprice: price, sum_price: price,
                             paidst: '02', income: it.income, doctor: v.doctor, staff: v.doctor,
@@ -12805,6 +12815,7 @@ app.post('/api/add-feeschedule-cancer-fix', async (req, res) => {
                                 const it = items[0];
                                 const price = Number(it.price || 0);
                                 const want = {
+                                    hos_guid: newHosGuid(),
                                     vn: v.vn, hn: v.hn, vstdate: v.vstdate, vsttime: v.vsttime,
                                     icode: it.icode, qty: 1, unitprice: price, sum_price: price,
                                     paidst: '02', income: it.income, doctor: v.doctor, staff: v.doctor,
@@ -12863,6 +12874,7 @@ app.post('/api/add-feeschedule-cancer-fix', async (req, res) => {
                                 const fi = feeItems[0];
                                 const fprice = Number(fi.price || 0);
                                 const wantFee = {
+                                    hos_guid: newHosGuid(),
                                     vn: v.vn, hn: v.hn, vstdate: v.vstdate, vsttime: v.vsttime,
                                     icode: fi.icode, qty: 1, unitprice: fprice, sum_price: fprice,
                                     paidst: '02', income: fi.income, doctor: v.doctor, staff: v.doctor,
@@ -13243,6 +13255,7 @@ app.post('/api/add-feeschedule-palliative-missing', async (req, res) => {
                         const it = items[0];
                         const price = Number(it.price || 0);
                         const want = {
+                            hos_guid: newHosGuid(),
                             vn: v.vn, hn: v.hn, vstdate: v.vstdate, vsttime: v.vsttime,
                             icode: it.icode, qty: 1, unitprice: price, sum_price: price,
                             paidst: '02', income: it.income, doctor: v.doctor, staff: v.doctor,
@@ -13661,6 +13674,7 @@ app.post('/api/add-feeschedule-hd-missing', async (req, res) => {
                             const price = Number(it.price || 0);
 
                             const want = {
+                                hos_guid: newHosGuid(),
                                 vn: v.vn, hn: v.hn, vstdate: v.vstdate, vsttime: v.vsttime,
                                 icode: it.icode, qty: 1, unitprice: price, sum_price: price,
                                 paidst: '02', income: it.income, doctor: v.doctor, staff: v.doctor,
@@ -13886,6 +13900,7 @@ app.post('/api/add-feeschedule-er-erext', async (req, res) => {
                     const price = Number(it.price || 0);
 
                     const want = {
+                        hos_guid: newHosGuid(),
                         vn: v.vn, hn: v.hn, vstdate: v.vstdate, vsttime: v.vsttime,
                         icode: it.icode, qty: 1, unitprice: price, sum_price: price,
                         paidst: '02', income: it.income, doctor: v.doctor, staff: v.doctor,
