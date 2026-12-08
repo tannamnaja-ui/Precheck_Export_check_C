@@ -12,11 +12,27 @@ const express = require('express');
 const _mysqlBase = require('mysql2/promise');
 // Wrap createConnection to always use dateStrings:true — prevents DATE columns from
 // being returned as JS Date objects which shift by timezone offset in JSON.stringify
+// และดัก error ของตัวเชื่อมต่อไว้ด้วย ถ้าฝั่งฐานข้อมูลตัดสายระหว่างทาง (ECONNRESET)
+// แล้วไม่มีใครดัก Node จะปิดโปรเซสทั้งตัว = เซิร์ฟเวอร์ดับกลางการใช้งาน
 const mysql = {
     ..._mysqlBase,
-    createConnection: (cfg) => _mysqlBase.createConnection({ dateStrings: true, ...cfg })
+    createConnection: async (cfg) => {
+        const conn = await _mysqlBase.createConnection({ dateStrings: true, ...cfg });
+        conn.on('error', e => console.error('[mysql] การเชื่อมต่อมีปัญหา:', (e && (e.code || e.message)) || e));
+        return conn;
+    }
 };
-const { Client: PgClient } = require('pg');
+const { Client: _PgClientBase } = require('pg');
+// pg จะ emit 'error' บนตัว client เมื่อการเชื่อมต่อถูกตัดระหว่างทาง
+// ทั้งไฟล์สร้าง client ไว้ 131 จุด ไม่มีจุดไหนดักไว้เลย ถ้าไม่ดักที่นี่
+// error event ที่ไม่มีคนรับจะทำให้ Node ปิดโปรเซสทั้งตัวทันที
+// คำสั่งที่ค้างอยู่จะถูก reject ตามปกติ endpoint จึงตอบ error กลับไปได้เอง
+class PgClient extends _PgClientBase {
+    constructor(cfg) {
+        super(cfg);
+        this.on('error', e => console.error('[pg] การเชื่อมต่อมีปัญหา:', (e && (e.code || e.message)) || e));
+    }
+}
 // pg คืนคอลัมน์ DATE/TIMESTAMP เป็น JS Date ที่เที่ยงคืนตามเวลาเครื่อง
 // พอ JSON.stringify จะกลายเป็น ISO แบบ UTC ซึ่งไทยเป็น UTC+7 จึงถอยไป 1 วันเสมอ
 // (เช่น 2026-09-16 -> "2026-09-15T17:00:00.000Z")
@@ -25,6 +41,17 @@ const _pgTypes = require('pg').types;
 _pgTypes.setTypeParser(1082, v => v);   // date
 _pgTypes.setTypeParser(1114, v => v);   // timestamp without time zone
 _pgTypes.setTypeParser(1184, v => v);   // timestamp with time zone
+// ตาข่ายรับชั้นสุดท้าย — ไม่ให้ข้อผิดพลาดที่หลุดออกมานอกเส้นทางปกติทำให้ทั้งเซิร์ฟเวอร์ดับ
+// ทุกคำขอเปิดการเชื่อมต่อฐานข้อมูลของตัวเองและปิดเอง ไม่มีสถานะร่วมที่ค้างข้ามคำขอ
+// การทำงานต่อจึงปลอดภัยกว่าการดับทั้งตัวแล้วให้เจ้าหน้าที่มาเปิดใหม่เอง
+// (ยังพิมพ์ log ไว้เต็ม ๆ จะได้ตามไปแก้ต้นเหตุได้)
+process.on('uncaughtException', e => {
+    console.error('[ข้อผิดพลาดที่ไม่ได้ดัก]', (e && (e.stack || e.message)) || e);
+});
+process.on('unhandledRejection', e => {
+    console.error('[promise ที่ไม่ได้ดัก]', (e && (e.stack || e.message)) || e);
+});
+
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
@@ -10869,6 +10896,39 @@ app.post('/api/get-kskdepartment-list', async (req, res) => {
     }
 });
 
+// ---- ชื่อของรหัส ADP สำหรับแสดงคู่กับรหัสในหน้าเงื่อนไขของแต่ละกองทุน ----
+// หน้าเว็บส่งคำที่ 'อาจจะ' เป็นรหัสมาให้ ฝั่งนี้เป็นคนตัดสินว่าตัวไหนมีอยู่จริง
+// หน้าเว็บจึงไม่ต้องเดาเอาเองจากรูปแบบตัวอักษร
+// ตารางนี้เป็นของโรงพยาบาลแต่ละแห่ง ชื่อจึงตรงกับที่เจ้าหน้าที่เห็นในโปรแกรมหลัก
+app.post('/api/get-adp-code-names', async (req, res) => {
+    try {
+        const cfg = req.body;
+        const isPg = cfg.type === 'postgresql';
+        const codes = [...new Set((Array.isArray(cfg.codes) ? cfg.codes : [])
+            .map(c => String(c || '').trim().toUpperCase())
+            .filter(c => c && c.length <= 32))].slice(0, 800);
+        if (!codes.length) return res.json({ success: true, names: {}, count: 0 });
+
+        const sql = isPg
+            ? `SELECT nhso_adp_code, nhso_adp_code_name FROM nhso_adp_code
+                WHERE UPPER(nhso_adp_code) = ANY($1::text[])`
+            : `SELECT nhso_adp_code, nhso_adp_code_name FROM nhso_adp_code
+                WHERE UPPER(nhso_adp_code) IN (${codes.map(() => '?').join(',')})`;
+        const rows = await fsRun(cfg, sql, isPg ? [codes] : codes);
+
+        const names = {};
+        rows.forEach(r => {
+            const code = String(r.nhso_adp_code || r.NHSO_ADP_CODE || '').trim();
+            const name = String(r.nhso_adp_code_name || r.NHSO_ADP_CODE_NAME || '').trim();
+            if (code) names[code.toUpperCase()] = name;
+        });
+        res.json({ success: true, names, count: Object.keys(names).length });
+    } catch (error) {
+        console.error('get-adp-code-names error:', error);
+        res.json({ success: false, error: error.message });
+    }
+});
+
 // ---- หาว่า emtype เก็บอยู่ตารางไหน (แต่ละรุ่นไม่เหมือนกัน) ----
 // คืน { table } ที่มีทั้งคอลัมน์ emtype และ vn หรือ null ถ้าไม่เจอ
 async function fsFindEmtypeSource(cfg) {
@@ -13381,8 +13441,10 @@ app.post('/api/update-feeschedule-palliative-lmp', async (req, res) => {
     try {
         const cfg = req.body;
         const { host, port, database, user, password, type, vns, lmpDate } = cfg;
+        // ติ๊ก "ใช้วันที่รับบริการ" = ไม่ได้ส่งวันที่มา ให้ไปอ่าน ovst.vstdate ของแต่ละวิสิตเอง
+        const useVisitDate = cfg.useVisitDate === true || cfg.useVisitDate === 'true';
         if (!vns || !vns.length) return res.json({ success: false, error: 'ไม่มีรายการที่เลือก' });
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(lmpDate || ''))) {
+        if (!useVisitDate && !/^\d{4}-\d{2}-\d{2}$/.test(String(lmpDate || ''))) {
             return res.json({ success: false, error: 'รูปแบบวันที่ไม่ถูกต้อง ต้องเป็น ปปปป-ดด-วว' });
         }
         if (!await fsHasColumn(cfg, 'opdscreen', PAL_LMP_COL)) {
@@ -13406,15 +13468,53 @@ app.post('/api/update-feeschedule-palliative-lmp', async (req, res) => {
         let updated = 0, updatedRows = 0, skipped = 0, failed = 0;
         const errors = [], results = [];
 
+        const dateByVn = {};
+
         try {
+            // โหมดใช้วันที่รับบริการ: ดึง ovst.vstdate ของทุกวิสิตที่เลือกมาในคำสั่งเดียว
+            // แล้วค่อยไล่อัพเดททีละวิสิตเหมือนเดิม จะได้รายงานผลรายวิสิตได้ตามปกติ
+            // ต้องอยู่ใน try ที่มี finally ปิดการเชื่อมต่อ ไม่งั้นถ้าคิวรี่นี้พังจะทิ้ง connection ค้างไว้
+            if (useVisitDate) {
+                const marks = vns.map((_, i) => P(i + 1)).join(',');
+                const sql = `SELECT vn, vstdate FROM ovst WHERE vn IN (${marks})`;
+                const rows = isPg
+                    ? (await conn.query(sql, vns)).rows
+                    : (await conn.execute(sql, vns))[0];
+                // ปกติ pg/mysql ของโปรเจกต์นี้ตั้งให้คืนวันที่เป็นข้อความดิบอยู่แล้ว
+                // แต่ถ้าวันไหนมันคืนมาเป็น Date ขึ้นมา ห้ามใช้ toISOString เด็ดขาด
+                // เพราะไทยเป็น UTC+7 เที่ยงคืนตามเครื่องจะกลายเป็นเมื่อวานตอน 17:00Z
+                // แล้ว LMP จะถูกบันทึกถอยไป 1 วันทุกราย
+                const toYmd = (d) => {
+                    if (d == null || d === '') return '';
+                    if (d instanceof Date) {
+                        const p = n => String(n).padStart(2, '0');
+                        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+                    }
+                    return String(d).slice(0, 10);
+                };
+                rows.forEach(r => {
+                    const v = String(r.vn == null ? '' : r.vn);
+                    const ymd = toYmd(r.vstdate);
+                    if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return;
+                    dateByVn[v] = ymd;
+                });
+            }
+
             for (const vn of vns) {
                 const detail = { vn: vn, added: [], skip: [], error: null };
                 try {
+                    const useDate = useVisitDate ? dateByVn[String(vn)] : lmpDate;
+                    if (!useDate) {
+                        skipped++;
+                        detail.skip.push('ไม่พบวันที่รับบริการของวิสิตนี้ใน ovst');
+                        results.push(detail);
+                        continue;
+                    }
                     const n = await qn(
-                        `UPDATE opdscreen SET ${PAL_LMP_COL} = ${P(1)} WHERE vn = ${P(2)}`, [lmpDate, vn]);
+                        `UPDATE opdscreen SET ${PAL_LMP_COL} = ${P(1)} WHERE vn = ${P(2)}`, [useDate, vn]);
                     if (n) {
                         updated++; updatedRows += n;
-                        detail.added.push('บันทึก LMP = ' + lmpDate);
+                        detail.added.push('บันทึก LMP = ' + useDate);
                     } else {
                         skipped++;
                         detail.skip.push('ไม่พบระเบียน opdscreen ของวิสิตนี้ (ต้องคัดกรองในโปรแกรมก่อน)');

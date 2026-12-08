@@ -42,7 +42,7 @@
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             min-height: 100vh;
-            background: linear-gradient(135deg, #4a148c 0%, #6a1b9a 50%, #ab47bc 100%);
+            background: linear-gradient(135deg, #3a74ad 0%, #5590c9 50%, #8fbfe4 100%);
             font-family: 'Segoe UI', Tahoma, sans-serif;
             display: flex;
             flex-direction: column;
@@ -75,7 +75,7 @@
         .label-big {
             font-size: 32px;
             font-weight: 900;
-            color: #6a1b9a;
+            color: #3a74ad;
             margin-bottom: 28px;
             line-height: 1.2;
         }
@@ -83,7 +83,7 @@
         .divider {
             width: 60px;
             height: 4px;
-            background: #6a1b9a;
+            background: #3a74ad;
             border-radius: 2px;
             margin: 0 auto 28px;
             opacity: 0.3;
@@ -91,13 +91,13 @@
 
         .badge {
             display: inline-block;
-            background: linear-gradient(135deg, #f3e5f5, #e1bee7);
-            color: #6a1b9a;
+            background: linear-gradient(135deg, #edf5fc, #cfe3f5);
+            color: #3a74ad;
             font-size: 18px;
             font-weight: 800;
             padding: 14px 32px;
             border-radius: 40px;
-            border: 2px dashed #ab47bc;
+            border: 2px dashed #7db2dd;
             letter-spacing: 0.5px;
             margin-bottom: 32px;
         }
@@ -112,7 +112,7 @@
         .btn-back {
             display: inline-block;
             padding: 12px 32px;
-            background: linear-gradient(135deg, #6a1b9a, #4a148c);
+            background: linear-gradient(135deg, #3a74ad, #2c5c8f);
             color: white;
             border: none;
             border-radius: 24px;
@@ -126,6 +126,42 @@
             transform: translateY(-2px);
             box-shadow: 0 8px 24px rgba(106,27,154,0.45);
         }
+    
+        /* ============================================================
+           กรอบปุ่ม และเส้นขอบตัวอักษร — ชุดสีฟ้าพาสเทล
+           ปุ่มส่วนใหญ่กำหนด border:none ไว้ใน style="" ของตัวเอง
+           จึงต้องใช้ !important ถึงจะบังคับให้มีกรอบเหมือนกันทั้งระบบได้
+           ============================================================ */
+        button,
+        .btn,
+        .card-btn,
+        input[type="button"],
+        input[type="submit"] {
+            border: 1.5px solid rgba(38, 78, 120, .30) !important;
+            text-shadow: 0 1px 1.5px rgba(16, 46, 74, .30);
+        }
+
+        /* ปุ่มที่จางมากอยู่แล้ว ขอกรอบเข้มขึ้นอีกนิดจะได้ไม่จมไปกับพื้น */
+        button:hover,
+        .btn:hover,
+        .card-btn:hover {
+            border-color: rgba(38, 78, 120, .48) !important;
+        }
+
+        /* ปุ่มที่ถูกปิดใช้งาน ไม่ต้องเน้นกรอบ */
+        button:disabled,
+        .btn:disabled {
+            border-color: rgba(38, 78, 120, .16) !important;
+            text-shadow: none;
+        }
+
+        /* ช่องติ๊กกับปุ่มวิทยุ ไม่ใช่ปุ่มกด ไม่ต้องมีกรอบหนา */
+        input[type="checkbox"],
+        input[type="radio"] {
+            border: none !important;
+            text-shadow: none;
+        }
+
     </style>
 </head>
 <body>

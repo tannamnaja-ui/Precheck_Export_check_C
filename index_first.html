@@ -42,7 +42,7 @@
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             min-height: 100vh;
-            background: linear-gradient(180deg, #1565c0 0%, #1976d2 18%, #b3d9f7 38%, #daeef9 55%, #eaf5fc 100%);
+            background: linear-gradient(180deg, #5590c9 0%, #7db2dd 15%, #b7d9f2 36%, #daedfa 58%, #f4faff 100%);
             font-family: 'Segoe UI', Tahoma, sans-serif;
             display: flex;
             flex-direction: column;
@@ -147,12 +147,12 @@
             position: absolute;
             top: 0; left: 0; right: 0;
             height: 5px;
-            background: var(--accent, #1976d2);
+            background: var(--accent, #4784bd);
         }
         .main-card:hover {
             transform: translateY(-10px) scale(1.02);
             box-shadow: 0 20px 48px rgba(0,0,0,0.28);
-            border-color: var(--accent, #1976d2);
+            border-color: var(--accent, #4784bd);
         }
         .main-card.disabled {
             cursor: default;
@@ -173,7 +173,7 @@
         .card-keyword {
             font-size: 24px;
             font-weight: 900;
-            color: var(--accent, #1976d2);
+            color: var(--accent, #4784bd);
             display: block;
             line-height: 1.1;
             margin-bottom: 8px;
@@ -189,7 +189,7 @@
         .card-divider {
             width: 48px;
             height: 3px;
-            background: var(--accent, #1976d2);
+            background: var(--accent, #4784bd);
             border-radius: 2px;
             margin: 0 auto 10px;
             opacity: 0.4;
@@ -204,7 +204,7 @@
             display: inline-block;
             margin-top: auto;
             padding: 8px 26px;
-            background: var(--accent, #1976d2);
+            background: var(--accent, #4784bd);
             color: white;
             border-radius: 24px;
             font-size: 14px;
@@ -213,7 +213,7 @@
             box-shadow: 0 4px 14px rgba(0,0,0,0.15);
         }
         .main-card:not(.disabled):hover .card-btn {
-            background: var(--accent-dark, #1565c0);
+            background: var(--accent-dark, #3a74ad);
             box-shadow: 0 6px 20px rgba(0,0,0,0.22);
         }
         .card-badge-notready {
@@ -233,6 +233,42 @@
             color: rgba(255,255,255,0.4);
             font-size: 12px;
         }
+    
+        /* ============================================================
+           กรอบปุ่ม และเส้นขอบตัวอักษร — ชุดสีฟ้าพาสเทล
+           ปุ่มส่วนใหญ่กำหนด border:none ไว้ใน style="" ของตัวเอง
+           จึงต้องใช้ !important ถึงจะบังคับให้มีกรอบเหมือนกันทั้งระบบได้
+           ============================================================ */
+        button,
+        .btn,
+        .card-btn,
+        input[type="button"],
+        input[type="submit"] {
+            border: 1.5px solid rgba(38, 78, 120, .30) !important;
+            text-shadow: 0 1px 1.5px rgba(16, 46, 74, .30);
+        }
+
+        /* ปุ่มที่จางมากอยู่แล้ว ขอกรอบเข้มขึ้นอีกนิดจะได้ไม่จมไปกับพื้น */
+        button:hover,
+        .btn:hover,
+        .card-btn:hover {
+            border-color: rgba(38, 78, 120, .48) !important;
+        }
+
+        /* ปุ่มที่ถูกปิดใช้งาน ไม่ต้องเน้นกรอบ */
+        button:disabled,
+        .btn:disabled {
+            border-color: rgba(38, 78, 120, .16) !important;
+            text-shadow: none;
+        }
+
+        /* ช่องติ๊กกับปุ่มวิทยุ ไม่ใช่ปุ่มกด ไม่ต้องมีกรอบหนา */
+        input[type="checkbox"],
+        input[type="radio"] {
+            border: none !important;
+            text-shadow: none;
+        }
+
     </style>
 </head>
 <body>
@@ -263,17 +299,17 @@
         <div class="cards-grid">
 
             <!-- ข้อมูลพื้นฐาน -->
-            <div class="main-card" style="--accent:#f48fb1; --accent-dark:#f06292;" onclick="window.location.href='basic_data.html'">
+            <div class="main-card" style="--accent:#66b0c3; --accent-dark:#4ea3bb;" onclick="window.location.href='basic_data.html'">
                 <span class="card-emoji">📋</span>
                 <span class="card-prefix">ระบบตรวจสอบข้อมูล</span>
-                <span class="card-keyword" style="color:#f06292;">พื้นฐาน</span>
-                <div class="card-divider" style="background:#f48fb1;"></div>
+                <span class="card-keyword" style="color:#4ea3bb;">พื้นฐาน</span>
+                <div class="card-divider" style="background:#66b0c3;"></div>
                 <div class="card-desc">ข้อมูลพื้นฐานทั้งหมดที่ต้องใช้งานในการคีย์ในระบบ ไม่ใช่เฉพาะที่ต้องส่งออก</div>
-                <span class="card-btn" style="background:#f48fb1;">เข้าสู่การใช้งาน →</span>
+                <span class="card-btn" style="background:#66b0c3;">เข้าสู่การใช้งาน →</span>
             </div>
 
             <!-- ก่อนส่งออก -->
-            <div class="main-card" style="--accent:#1976d2; --accent-dark:#1565c0;" onclick="window.location.href='index.html'">
+            <div class="main-card" style="--accent:#4784bd; --accent-dark:#3a74ad;" onclick="window.location.href='index.html'">
                 <span class="card-emoji">🔍</span>
                 <span class="card-prefix">ระบบตรวจสอบข้อมูล</span>
                 <span class="card-keyword">ก่อนส่งออก</span>
@@ -283,7 +319,7 @@
             </div>
 
             <!-- หลังส่งออก — ซ่อนอยู่ (ลบ display:none ออกเพื่อเปิดใช้อีกครั้ง) -->
-            <div class="main-card" style="display:none; --accent:#6a1b9a; --accent-dark:#4a148c;" onclick="window.location.href='finance_first.html'">
+            <div class="main-card" style="display:none; --accent:#3a74ad; --accent-dark:#2c5c8f;" onclick="window.location.href='finance_first.html'">
                 <span class="card-emoji">📊</span>
                 <span class="card-prefix">ระบบตรวจสอบข้อมูล</span>
                 <span class="card-keyword">หลังส่งออก</span>

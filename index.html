@@ -41,11 +41,11 @@
     <link rel="stylesheet" href="styles.css">
     <style>
         * { box-sizing: border-box; }
-        body { margin: 0; font-family: 'Segoe UI', Tahoma, sans-serif; background: #f0f4f8; }
+        body { margin: 0; font-family: 'Segoe UI', Tahoma, sans-serif; background: linear-gradient(135deg, #f7fbff 0%, #eaf4fc 45%, #dbecf9 100%); }
 
         /* Top Navigation */
         .topnav {
-            background: linear-gradient(135deg, #0d47a1 0%, #1565c0 50%, #1976d2 100%);
+            background: linear-gradient(135deg, #2c5c8f 0%, #3a74ad 50%, #4784bd 100%);
             padding: 0 32px;
             height: 76px;
             display: flex;
@@ -104,7 +104,7 @@
 
         /* Hero */
         .hero {
-            background: linear-gradient(135deg, #1565c0 0%, #1976d2 60%, #42a5f5 100%);
+            background: linear-gradient(135deg, #3a74ad 0%, #4784bd 60%, #69a3d8 100%);
             padding: 16px 24px 34px;
             text-align: center;
             color: white;
@@ -165,13 +165,13 @@
             position: absolute;
             top: 0; left: 0; right: 0;
             height: 4px;
-            background: var(--card-color, #42a5f5);
+            background: var(--card-color, #69a3d8);
             border-radius: 16px 16px 0 0;
         }
         .app-card:hover {
             transform: translateY(-6px);
             box-shadow: 0 12px 32px rgba(0,0,0,0.14);
-            border-color: var(--card-color, #42a5f5);
+            border-color: var(--card-color, #69a3d8);
         }
         .app-card.disabled { cursor: default; opacity: 0.65; }
         .app-card.disabled:hover { transform: none; box-shadow: 0 4px 20px rgba(0,0,0,0.08); border-color: transparent; }
@@ -180,7 +180,7 @@
             width: 72px;
             height: 72px;
             border-radius: 16px;
-            background: var(--card-bg, #e3f2fd);
+            background: var(--card-bg, #e9f3fb);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -209,7 +209,7 @@
             color: #bdbdbd;
             transition: all 0.3s;
         }
-        .app-card:not(.disabled):hover .card-arrow { color: var(--card-color, #42a5f5); transform: translateY(-50%) translateX(4px); }
+        .app-card:not(.disabled):hover .card-arrow { color: var(--card-color, #69a3d8); transform: translateY(-50%) translateX(4px); }
     </style>
 </head>
 <body>
@@ -248,7 +248,7 @@
     <div class="cards-section">
         <div class="cards-grid">
 
-            <div class="app-card" style="--card-color:#1976d2; --card-bg:#e3f2fd;" onclick="window.location.href='index_basic.html'">
+            <div class="app-card" style="--card-color:#4784bd; --card-bg:#e9f3fb;" onclick="window.location.href='index_basic.html'">
                 <div class="card-icon-wrap">📋</div>
                 <div class="card-title">ตรวจสอบข้อมูลพื้นฐาน</div>
                 <div class="card-desc">ตรวจสอบตารางอ้างอิง เช่น บุคลากร สิทธิการรักษา รายการยา หัตถการ และข้อมูล Lab ก่อนส่งออก</div>
@@ -271,7 +271,7 @@
                 <span class="card-badge badge-notready">🔧 กำลังพัฒนา</span>
             </div>
 
-            <div class="app-card" style="--card-color:#7b1fa2; --card-bg:#f3e5f5;" onclick="window.location.href='check_edit.html'">
+            <div class="app-card" style="--card-color:#4784bd; --card-bg:#edf5fc;" onclick="window.location.href='check_edit.html'">
                 <div class="card-icon-wrap">📝</div>
                 <div class="card-title">แก้ไขข้อมูลให้ถูกต้องก่อนส่ง</div>
                 <div class="card-desc">แก้ไขข้อมูลที่ตรวจพบปัญหาให้ถูกต้องก่อนส่งออกข้อมูล</div>
@@ -283,11 +283,11 @@
 
         <!-- Steps -->
         <div style="margin-top:16px; background:white; border-radius:18px; padding:16px 22px; box-shadow:0 2px 16px rgba(0,0,0,0.07);">
-            <div style="font-size:22px; font-weight:800; color:#1565c0; margin-bottom:28px; text-align:center;">🚀 วิธีเริ่มใช้งาน</div>
+            <div style="font-size:22px; font-weight:800; color:#3a74ad; margin-bottom:28px; text-align:center;">🚀 วิธีเริ่มใช้งาน</div>
             <div style="display:flex; gap:0; align-items:flex-start; flex-wrap:wrap; justify-content:center;">
 
                 <div style="flex:1; min-width:180px; text-align:center; padding:0 14px; position:relative;">
-                    <div style="width:42px; height:42px; background:linear-gradient(135deg,#1976d2,#42a5f5); border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 8px; font-size:19px; box-shadow:0 4px 12px rgba(33,150,243,0.35);">1</div>
+                    <div style="width:42px; height:42px; background:linear-gradient(135deg,#4784bd,#69a3d8); border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 8px; font-size:19px; box-shadow:0 4px 12px rgba(33,150,243,0.35);">1</div>
                     <div style="font-size:19px; font-weight:700; color:#1a237e; margin-bottom:7px;">เชื่อมต่อ DB</div>
                     <div style="font-size:16px; color:#78909c; line-height:1.5;">ตั้งค่าการเชื่อมต่อ<br>ฐานข้อมูลโรงพยาบาล</div>
                 </div>
@@ -303,7 +303,7 @@
                 <div style="padding-top:16px; color:#bdbdbd; font-size:20px; flex-shrink:0;">›</div>
 
                 <div style="flex:1; min-width:180px; text-align:center; padding:0 14px;">
-                    <div style="width:42px; height:42px; background:linear-gradient(135deg,#7b1fa2,#ab47bc); border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 8px; font-size:19px; box-shadow:0 4px 12px rgba(156,39,176,0.35);">3</div>
+                    <div style="width:42px; height:42px; background:linear-gradient(135deg,#4784bd,#7db2dd); border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 8px; font-size:19px; box-shadow:0 4px 12px rgba(156,39,176,0.35);">3</div>
                     <div style="font-size:19px; font-weight:700; color:#1a237e; margin-bottom:7px;">เลือกกองทุน</div>
                     <div style="font-size:16px; color:#78909c; line-height:1.5;">CSOP / SSOP / FDH<br>E-Claim และอื่นๆ</div>
                 </div>
@@ -387,11 +387,11 @@
             </div>
 
             <!-- ตารางที่จำเป็น — แสดงด้านล่าง modal เสมอ (ไม่อยู่ใน scroll) -->
-            <div style="border-top:2px solid #e3f2fd; padding:16px 20px; background:#fafbff; border-radius:0 0 15px 15px;">
+            <div style="border-top:2px solid #e9f3fb; padding:16px 20px; background:#fafbff; border-radius:0 0 15px 15px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                    <span style="font-size:14px; font-weight:700; color:#1565c0;">🗄️ ตารางที่จำเป็นต้องมีในระบบ</span>
+                    <span style="font-size:14px; font-weight:700; color:#3a74ad;">🗄️ ตารางที่จำเป็นต้องมีในระบบ</span>
                     <button type="button" onclick="checkRequiredTables()" id="btn-check-tables"
-                        style="padding:6px 14px; background:linear-gradient(135deg,#42a5f5,#2196f3); color:white; border:none; border-radius:8px; cursor:pointer; font-size:13px; font-weight:600;">
+                        style="padding:6px 14px; background:linear-gradient(135deg,#69a3d8,#4e8cc6); color:white; border:none; border-radius:8px; cursor:pointer; font-size:13px; font-weight:600;">
                         🔍 ตรวจสอบ
                     </button>
                 </div>

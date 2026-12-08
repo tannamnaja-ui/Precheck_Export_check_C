@@ -11,7 +11,7 @@
 body {
     font-family: 'Segoe UI', Tahoma, Geneva, sans-serif;
     font-size: 14px;
-    background: #f0f2f5;
+    background: linear-gradient(135deg, #f6fcfd 0%, #ddeff3 45%, #bfe0e8 100%);
     color: #333;
     min-height: 100vh;
 }
@@ -19,7 +19,7 @@ a { color: inherit; text-decoration: none; }
 
 /* ========= Header ========= */
 .header {
-    background: linear-gradient(135deg, #1a5276 0%, #2980b9 100%);
+    background: linear-gradient(135deg, #225a6b 0%, #4ea3bb 100%);
     color: #fff;
     padding: 16px 24px;
     display: flex;
@@ -60,12 +60,12 @@ a { color: inherit; text-decoration: none; }
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background: #eaf3fb;
-    border: 1px solid #aed6f1;
+    background: #e9f5f7;
+    border: 1px solid #bfe3ea;
     border-radius: 20px;
     padding: 3px 12px;
     font-weight: 600;
-    color: #1a5276;
+    color: #225a6b;
 }
 .db-badge.pg  { background: #edf7f0; border-color: #a9dfbf; color: #1e8449; }
 .db-badge.err { background: #fdedec; border-color: #f1948a; color: #c0392b; }
@@ -98,16 +98,16 @@ a { color: inherit; text-decoration: none; }
     font-weight: 600;
     transition: all .18s;
 }
-.btn-primary   { background: #2980b9; color: #fff; }
-.btn-primary:hover { background: #1a6fa3; }
-.btn-primary:disabled { background: #95a5a6; cursor: not-allowed; }
+.btn-primary   { background: #4ea3bb; color: #fff; }
+.btn-primary:hover { background: #2b6e82; }
+.btn-primary:disabled { background: #9ab0b5; cursor: not-allowed; }
 .btn-success   { background: #27ae60; color: #fff; }
 .btn-success:hover { background: #1e9450; }
 .btn-warning   { background: #e67e22; color: #fff; }
 .btn-warning:hover { background: #ca6f1e; }
 .btn-danger    { background: #e74c3c; color: #fff; }
 .btn-danger:hover { background: #c0392b; }
-.btn-secondary { background: #7f8c8d; color: #fff; }
+.btn-secondary { background: #7e9298; color: #fff; }
 .btn-secondary:hover { background: #626567; }
 .btn-sm { padding: 5px 12px; font-size: 12px; border-radius: 5px; }
 
@@ -124,7 +124,7 @@ a { color: inherit; text-decoration: none; }
     flex-wrap: wrap;
     gap: 12px;
 }
-.run-panel h2 { font-size: 1rem; color: #1a5276; }
+.run-panel h2 { font-size: 1rem; color: #225a6b; }
 
 /* ========= Loading ========= */
 #loading {
@@ -138,8 +138,8 @@ a { color: inherit; text-decoration: none; }
 }
 .spinner {
     width: 40px; height: 40px;
-    border: 4px solid #d5e8f5;
-    border-top-color: #2980b9;
+    border: 4px solid #d9eef2;
+    border-top-color: #4ea3bb;
     border-radius: 50%;
     animation: spin .7s linear infinite;
     margin: 0 auto 12px;
@@ -164,8 +164,8 @@ a { color: inherit; text-decoration: none; }
     position: relative;
     overflow: hidden;
 }
-.summary-card:hover { border-color: #2980b9; transform: translateY(-2px); box-shadow: 0 4px 14px rgba(0,0,0,.12); }
-.summary-card.active { border-color: #2980b9; }
+.summary-card:hover { border-color: #4ea3bb; transform: translateY(-2px); box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.summary-card.active { border-color: #4ea3bb; }
 .summary-card .card-icon { font-size: 1.6rem; margin-bottom: 6px; }
 .summary-card .card-lbl  { font-size: 12px; color: #555; margin-bottom: 8px; font-weight: 600; line-height: 1.3; }
 .summary-card .card-pct  { font-size: 2rem; font-weight: 700; line-height: 1; }
@@ -173,7 +173,7 @@ a { color: inherit; text-decoration: none; }
 .summary-card .card-pct.good     { color: #2ecc71; }
 .summary-card .card-pct.warning  { color: #e67e22; }
 .summary-card .card-pct.danger   { color: #e74c3c; }
-.summary-card .card-pct.skip-all { color: #95a5a6; }
+.summary-card .card-pct.skip-all { color: #9ab0b5; }
 .summary-card .card-sub  { font-size: 11px; color: #888; margin-top: 4px; }
 .card-bar {
     position: absolute;
@@ -185,7 +185,7 @@ a { color: inherit; text-decoration: none; }
 .bar-green  { background: #27ae60; }
 .bar-orange { background: #e67e22; }
 .bar-red    { background: #e74c3c; }
-.bar-gray   { background: #bdc3c7; }
+.bar-gray   { background: #c2d2d6; }
 
 /* ========= Section tabs ========= */
 .section-tabs {
@@ -216,8 +216,8 @@ a { color: inherit; text-decoration: none; }
     align-items: center;
     gap: 5px;
 }
-.tab-btn:hover  { background: #f0f5fb; color: #1a5276; }
-.tab-btn.active { color: #2980b9; border-bottom-color: #2980b9; font-weight: 700; }
+.tab-btn:hover  { background: #f1f8fa; color: #225a6b; }
+.tab-btn.active { color: #4ea3bb; border-bottom-color: #4ea3bb; font-weight: 700; }
 .tab-badge {
     font-size: 10px;
     padding: 1px 6px;
@@ -237,7 +237,7 @@ a { color: inherit; text-decoration: none; }
     font-size: 13px;
 }
 .detail-table th {
-    background: #1a5276;
+    background: #225a6b;
     color: #fff;
     padding: 10px 12px;
     text-align: left;
@@ -248,7 +248,7 @@ a { color: inherit; text-decoration: none; }
     border-bottom: 1px solid #eee;
     vertical-align: middle;
 }
-.detail-table tr:hover td { background: #f5f8fb; }
+.detail-table tr:hover td { background: #f4fafb; }
 .detail-table tr.skip-row td { color: #aaa; font-style: italic; }
 
 /* ========= Progress bar in table ========= */
@@ -257,7 +257,7 @@ a { color: inherit; text-decoration: none; }
 .pbar-track {
     flex: 1;
     height: 8px;
-    background: #ecf0f1;
+    background: #edf4f5;
     border-radius: 4px;
     overflow: hidden;
 }
@@ -270,24 +270,24 @@ a { color: inherit; text-decoration: none; }
 .fill-green  { background: #27ae60; }
 .fill-orange { background: #e67e22; }
 .fill-red    { background: #e74c3c; }
-.fill-gray   { background: #bdc3c7; }
+.fill-gray   { background: #c2d2d6; }
 
 /* ========= Badges ========= */
 .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; }
 .badge-ok   { background: #d5f5e3; color: #1e8449; }
 .badge-warn { background: #fdebd0; color: #a04000; }
 .badge-err  { background: #fadbd8; color: #922b21; }
-.badge-skip { background: #eaecee; color: #717d7e; }
+.badge-skip { background: #ebf1f2; color: #717d7e; }
 .income-badge { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:9px;
-  background:#eef3f8; color:#5d6d7e; font-size:11px; font-weight:700; }
+  background:#eef6f8; color:#5a7b84; font-size:11px; font-weight:700; }
 .count-grid { display:flex; flex-wrap:wrap; gap:12px; margin:0 0 16px; }
-.count-box { flex:1 1 170px; background:#f8fafc; border:1px solid #e3e9ef; border-radius:10px;
+.count-box { flex:1 1 170px; background:#f7fbfc; border:1px solid #e2edef; border-radius:10px;
   padding:12px 14px; text-align:center; }
 .count-box.zero { background:#fdf3f2; border-color:#f5c6c0; }
-.count-box .cv { font-size:24px; font-weight:800; color:#2c3e50; line-height:1.1; }
+.count-box .cv { font-size:24px; font-weight:800; color:#33555f; line-height:1.1; }
 .count-box.zero .cv { color:#c0392b; }
-.count-box .cl { font-size:12px; font-weight:700; color:#5d6d7e; margin-top:4px; }
-.count-box .cn { font-size:11px; color:#95a5a6; margin-top:2px; }
+.count-box .cl { font-size:12px; font-weight:700; color:#5a7b84; margin-top:4px; }
+.count-box .cn { font-size:11px; color:#9ab0b5; margin-top:2px; }
 
 /* ========= Missing value ========= */
 .missing-num { font-weight: 700; color: #e74c3c; }
@@ -317,7 +317,7 @@ a { color: inherit; text-decoration: none; }
     box-shadow: 0 10px 40px rgba(0,0,0,.3);
 }
 .modal-head {
-    background: #1a5276;
+    background: #225a6b;
     color: #fff;
     padding: 14px 20px;
     border-radius: 12px 12px 0 0;
@@ -361,7 +361,7 @@ a { color: inherit; text-decoration: none; }
     font-size: 12px;
 }
 .rows-table th {
-    background: #2980b9;
+    background: #4ea3bb;
     color: #fff;
     padding: 8px 10px;
     text-align: left;
@@ -371,13 +371,13 @@ a { color: inherit; text-decoration: none; }
 }
 .rows-table td {
     padding: 6px 10px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid #eef4f5;
     max-width: 250px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.rows-table tr:hover td { background: #f5faff; }
+.rows-table tr:hover td { background: #f5fcfd; }
 .null-val { color: #e74c3c; font-style: italic; font-size: 11px; }
 .empty-val { color: #e67e22; font-style: italic; font-size: 11px; }
 
@@ -387,7 +387,43 @@ a { color: inherit; text-decoration: none; }
     .header { flex-direction: column; align-items: flex-start; gap: 8px; }
     .run-panel { flex-direction: column; align-items: flex-start; }
 }
-</style>
+
+        /* ============================================================
+           กรอบปุ่ม และเส้นขอบตัวอักษร — ชุดสีฟ้าพาสเทล
+           ปุ่มส่วนใหญ่กำหนด border:none ไว้ใน style="" ของตัวเอง
+           จึงต้องใช้ !important ถึงจะบังคับให้มีกรอบเหมือนกันทั้งระบบได้
+           ============================================================ */
+        button,
+        .btn,
+        .card-btn,
+        input[type="button"],
+        input[type="submit"] {
+            border: 1.5px solid rgba(38, 78, 120, .30) !important;
+            text-shadow: 0 1px 1.5px rgba(16, 46, 74, .30);
+        }
+
+        /* ปุ่มที่จางมากอยู่แล้ว ขอกรอบเข้มขึ้นอีกนิดจะได้ไม่จมไปกับพื้น */
+        button:hover,
+        .btn:hover,
+        .card-btn:hover {
+            border-color: rgba(38, 78, 120, .48) !important;
+        }
+
+        /* ปุ่มที่ถูกปิดใช้งาน ไม่ต้องเน้นกรอบ */
+        button:disabled,
+        .btn:disabled {
+            border-color: rgba(38, 78, 120, .16) !important;
+            text-shadow: none;
+        }
+
+        /* ช่องติ๊กกับปุ่มวิทยุ ไม่ใช่ปุ่มกด ไม่ต้องมีกรอบหนา */
+        input[type="checkbox"],
+        input[type="radio"] {
+            border: none !important;
+            text-shadow: none;
+        }
+
+    </style>
 </head>
 <body>
 
@@ -705,8 +741,8 @@ function renderSectionTable(sec) {
         if (row.info) {
             const t = row.tot || 0, o = row.ok || 0, m = Math.max(0, t - o);
             const p = t > 0 ? Math.round(o / t * 100) : 0;
-            html += `<tr style="background:#f7f9fc;">
-              <td><span style="color:#7f8c8d;">ℹ️ ${escHtml(row.lbl)}</span>
+            html += `<tr style="background:#f6fbfc;">
+              <td><span style="color:#7e9298;">ℹ️ ${escHtml(row.lbl)}</span>
                   <br><span style="font-size:11px;color:#aaa;">ข้อมูลเสริม — ไม่นับรวมคะแนน</span></td>
               <td style="text-align:right;">${t > 0 ? t.toLocaleString() : '-'}</td>
               <td style="text-align:right;color:#27ae60;">${t > 0 ? o.toLocaleString() : ''}</td>

@@ -16,7 +16,7 @@
         .full-width-container {
             width: 100%;
             height: 100vh;
-            background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 50%, #90caf9 100%);
+            background: linear-gradient(135deg, #e9f3fb 0%, #d8eaf7 50%, #bcdcf4 100%);
             padding: 20px;
             display: flex;
             flex-direction: column;
@@ -34,28 +34,57 @@
         .left-sidebar {
             width: 20%;
             min-width: 200px;
-            background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+            background: linear-gradient(135deg, #ffffff 0%, #f7fbff 100%);
             border-radius: 15px;
             padding: 20px;
             box-shadow: 0 4px 16px rgba(66, 165, 245, 0.15);
-            border: 1px solid #e3f2fd;
+            border: 1px solid #e9f3fb;
             overflow-y: auto;
             min-height: 0;
         }
 
         .sidebar-title {
-            color: #1565c0;
+            color: #3a74ad;
             font-size: 18px;
             font-weight: 600;
             margin-bottom: 15px;
             padding-bottom: 10px;
-            border-bottom: 2px solid #e3f2fd;
+            border-bottom: 2px solid #e9f3fb;
         }
+
+        /* ชื่อของรหัส ADP ที่แปะต่อท้ายรหัสในเงื่อนไข */
+        .adp-name {
+            color: #00695c;
+            background: #e0f2f1;
+            border-radius: 5px;
+            padding: 0 5px;
+            font-size: .92em;
+            cursor: help;
+        }
+
+        /* ปุ่มบันทึกรายชื่อกองทุนทั้งเมนูเป็นไฟล์ Excel */
+        .btn-export-menu {
+            display: block;
+            width: 100%;
+            margin-bottom: 14px;
+            padding: 9px 10px;
+            background: linear-gradient(135deg, #2e7d32 0%, #43a047 100%);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 700;
+            font-family: inherit;
+            box-shadow: 0 2px 6px rgba(46, 125, 50, .25);
+        }
+        .btn-export-menu:hover { filter: brightness(1.08); }
+        .btn-export-menu:active { transform: translateY(1px); }
 
         .file-menu-item {
             padding: 12px 15px;
             margin-bottom: 8px;
-            background: #f5f9ff;
+            background: #f7fbff;
             border-radius: 8px;
             cursor: pointer;
             transition: all 0.3s;
@@ -63,15 +92,15 @@
         }
 
         .file-menu-item:hover {
-            background: #e3f2fd;
-            border-left-color: #42a5f5;
+            background: #e9f3fb;
+            border-left-color: #69a3d8;
             transform: translateX(5px);
         }
 
         .file-menu-item.active {
-            background: linear-gradient(135deg, #42a5f5 0%, #2196f3 100%);
+            background: linear-gradient(135deg, #69a3d8 0%, #4e8cc6 100%);
             color: white;
-            border-left-color: #1976d2;
+            border-left-color: #4784bd;
         }
 
         .file-menu-item-title {
@@ -135,7 +164,7 @@
         }
         .file-menu-item.sub:hover {
             border-left-color: #7e57c2;
-            background: #f3e5f5;
+            background: #edf5fc;
         }
         .file-menu-item.sub.active {
             background: linear-gradient(135deg, #7e57c2 0%, #5e35b1 100%);
@@ -156,17 +185,17 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+            background: linear-gradient(135deg, #ffffff 0%, #f7fbff 100%);
             padding: 25px 30px;
             border-radius: 15px;
             margin-bottom: 20px;
             box-shadow: 0 4px 16px rgba(66, 165, 245, 0.15);
-            border: 1px solid #e3f2fd;
+            border: 1px solid #e9f3fb;
             flex-shrink: 0;
         }
 
         .top-bar h1 {
-            color: #1565c0;
+            color: #3a74ad;
             font-size: 28px;
             margin: 0;
             font-weight: 600;
@@ -174,7 +203,7 @@
 
         .btn-home {
             padding: 12px 28px;
-            background: linear-gradient(135deg, #42a5f5 0%, #2196f3 100%);
+            background: linear-gradient(135deg, #69a3d8 0%, #4e8cc6 100%);
             color: white;
             border: none;
             border-radius: 8px;
@@ -186,18 +215,18 @@
         }
 
         .btn-home:hover {
-            background: linear-gradient(135deg, #1e88e5 0%, #1976d2 100%);
+            background: linear-gradient(135deg, #5590c9 0%, #4784bd 100%);
             transform: translateY(-2px);
             box-shadow: 0 6px 16px rgba(33, 150, 243, 0.4);
         }
 
         /* Filter Panel */
         .filter-panel {
-            background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+            background: linear-gradient(135deg, #ffffff 0%, #f7fbff 100%);
             padding: 20px;
             border-radius: 15px;
             box-shadow: 0 4px 16px rgba(66, 165, 245, 0.15);
-            border: 1px solid #e3f2fd;
+            border: 1px solid #e9f3fb;
             margin-bottom: 20px;
         }
 
@@ -224,7 +253,7 @@
         .filter-group input {
             width: 100%;
             padding: 10px 12px;
-            border: 2px solid #e3f2fd;
+            border: 2px solid #e9f3fb;
             border-radius: 8px;
             font-size: 14px;
             transition: all 0.3s;
@@ -232,7 +261,7 @@
 
         .filter-group input:focus {
             outline: none;
-            border-color: #42a5f5;
+            border-color: #69a3d8;
             box-shadow: 0 0 0 3px rgba(66, 165, 245, 0.1);
         }
 
@@ -244,13 +273,13 @@
             font-weight: 600;
             cursor: pointer;
             transition: all 0.3s;
-            background: linear-gradient(135deg, #42a5f5 0%, #2196f3 100%);
+            background: linear-gradient(135deg, #69a3d8 0%, #4e8cc6 100%);
             color: white;
             box-shadow: 0 4px 12px rgba(33, 150, 243, 0.3);
         }
 
         .btn-search:hover {
-            background: linear-gradient(135deg, #1e88e5 0%, #1976d2 100%);
+            background: linear-gradient(135deg, #5590c9 0%, #4784bd 100%);
             transform: translateY(-2px);
         }
 
@@ -263,11 +292,11 @@
         }
 
         .stat-card {
-            background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+            background: linear-gradient(135deg, #ffffff 0%, #f7fbff 100%);
             padding: 20px;
             border-radius: 15px;
             box-shadow: 0 4px 16px rgba(66, 165, 245, 0.15);
-            border: 1px solid #e3f2fd;
+            border: 1px solid #e9f3fb;
             text-align: center;
             transition: all 0.3s;
         }
@@ -278,7 +307,7 @@
         }
 
         .stat-card.total {
-            border-left: 4px solid #42a5f5;
+            border-left: 4px solid #69a3d8;
         }
 
         .stat-card.passed {
@@ -304,7 +333,7 @@
         .stat-value {
             font-size: 32px;
             font-weight: 700;
-            color: #1565c0;
+            color: #3a74ad;
         }
 
         .stat-value.green {
@@ -317,11 +346,11 @@
 
         /* Content Area */
         .content-area {
-            background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+            background: linear-gradient(135deg, #ffffff 0%, #f7fbff 100%);
             border-radius: 15px;
             padding: 30px;
             box-shadow: 0 4px 16px rgba(66, 165, 245, 0.15);
-            border: 1px solid #e3f2fd;
+            border: 1px solid #e9f3fb;
         }
 
         .welcome-message {
@@ -330,7 +359,7 @@
         }
 
         .welcome-message h2 {
-            color: #1565c0;
+            color: #3a74ad;
             margin-bottom: 10px;
         }
     </style>
@@ -348,6 +377,9 @@
             <!-- Left Sidebar (20%) -->
             <div class="left-sidebar">
                 <div class="sidebar-title">📁 แฟ้มกองทุน</div>
+                <button class="btn-export-menu" onclick="exportMenuExcel()"
+                        title="บันทึกรายชื่อกองทุนทั้งหมดในเมนูนี้เป็นไฟล์ Excel (TH Sarabun New 16)">
+                    📗 Export เมนู feeschedule</button>
                 <div class="file-menu-item active" data-file="mammogram">
                     <div class="file-menu-item-title">กองทุนบริการตรวจคัดกรองมะเร็งเต้านมด้วยเครื่องแมมโมแกรมและอัลตราซาวด์</div>
                     <div class="file-menu-item-code">Mammogram / Ultrasound</div>
@@ -1187,7 +1219,7 @@
                 cutNoun: 'ADP WALKIN หรือ ER-EXT'
             },
             'palliative': {
-                about: ['ฐาน ต้องเป็นคนไข้กลุ่มสิทธิ UCS, WEL และเป็นคนไทย (patient.nationality = 99)', 'ลำดับที่ 1 จะต้องมีค่าใช้จ่าย ADP Code = Cons01 และ Eva001 — มีรายการใดรายการหนึ่งจะถูกดึงมาแสดง แล้ว Tools เติมรายการที่ขาดให้', 'ลำดับที่ 2 เมื่อเข้าเงื่อนไขลำดับที่ 1 แล้ว ต้องมีวินิจฉัย Z515 และ Z718 — มีรายการใดรายการหนึ่ง Tools เติมรายการที่ขาดให้', 'ลำดับที่ 3 ถ้ามีค่าใช้จ่าย ADP Code = 52321 ระบบเปลี่ยนเป็น PALOC ให้ และต้องมี ICD9 = 9396 ถ้าไม่มี Tools เติมให้', 'ลำดับที่ 4 ถ้ามีค่าใช้จ่าย ADP Code = 55811 หรือ 55812 ระบบเปลี่ยนเป็น PALDS ให้ และต้องมี ICD9 = 9357 หรือ 9356 ถ้าไม่มีทั้งคู่ Tools เติม 9357 ให้', 'ลำดับที่ 5 จะต้องมีค่าใช้จ่าย ADP Code = 30001 ถ้าไม่มี Tools เติมให้ · และรายการ 30001 ที่ออกในแฟ้ม ADP ต้องมีข้อมูล LMP มาแสดง อ่านจาก opdscreen.lmp_date ของวิสิตนั้น ถ้าว่าง ให้ระบุวันที่ในช่อง LMP แล้วกดปุ่มบันทึก LMP ระบบจะอัพเดท opdscreen.lmp_date ตาม vn ที่เลือก', 'ลำดับที่ 6 ตรวจว่ามีรายการยา MORPHINE หรือไม่ — ดูจาก drugitems.nhso_adp_code ที่มีค่า M0001 ถึง M0015 แสดงในคอลัมน์ว่า มี / ไม่มี', 'ลำดับที่ 7 ต้องไม่มีค่าใช้จ่าย ADP Code = ER-EXT หรือ WALKIN — ถ้าพบ Tools ตัดออกให้', '---', 'ฐานกับลำดับ 1 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง (ลำดับ 1 ขอแค่มีรายการใดรายการหนึ่ง)', 'ลำดับ 1-7 เป็นผลตรวจ ดึงมาแสดงทั้งหมดแล้วติดธงไว้ที่คอลัมน์ สถานะ / สิ่งที่ต้องแก้', 'ลำดับ 3-4 ตรวจเฉพาะวิสิตที่มีรหัสเดิมหรือรหัสใหม่อยู่แล้ว ไม่มีทั้งคู่ถือว่าไม่ใช่บริการกลุ่มนั้น จึงไม่ตรวจ', 'การเปลี่ยนรหัสของลำดับ 3-4 เปลี่ยนที่ opitemrece.icode ให้ชี้ไปรายการของรหัสใหม่ จำนวนกับราคาที่คีย์ไว้คงเดิม', 'ลำดับที่ 6 เป็นข้อมูลประกอบ ไม่ได้ใช้ตัดสินว่าวิสิตสมบูรณ์หรือไม่', 'ICD9 ตรวจจากทั้ง doctor_operation.icd9 และ ovstdiag.icd10 · ตอนเติมจะเขียนลง ovstdiag', 'ปรับเงื่อนไขชุดนี้เมื่อ 3 พ.ย. 2569 — เดิมลำดับ 1 ใช้ ADP 55911 + Cons01 และไม่มีการเปลี่ยนรหัส / ADP 30001 / LMP / MORPHINE'],
+                about: ['ฐาน ต้องเป็นคนไข้กลุ่มสิทธิ UCS, WEL และเป็นคนไทย (patient.nationality = 99)', 'ลำดับที่ 1 จะต้องมีค่าใช้จ่าย ADP Code = Cons01 และ Eva001 — มีรายการใดรายการหนึ่งจะถูกดึงมาแสดง แล้ว Tools เติมรายการที่ขาดให้', 'ลำดับที่ 2 เมื่อเข้าเงื่อนไขลำดับที่ 1 แล้ว ต้องมีวินิจฉัย Z515 และ Z718 — มีรายการใดรายการหนึ่ง Tools เติมรายการที่ขาดให้', 'ลำดับที่ 3 ถ้ามีค่าใช้จ่าย ADP Code = 52321 ระบบเปลี่ยนเป็น PALOC ให้ และต้องมี ICD9 = 9396 ถ้าไม่มี Tools เติมให้', 'ลำดับที่ 4 ถ้ามีค่าใช้จ่าย ADP Code = 55811 หรือ 55812 ระบบเปลี่ยนเป็น PALDS ให้ และต้องมี ICD9 = 9357 หรือ 9356 ถ้าไม่มีทั้งคู่ Tools เติม 9357 ให้', 'ลำดับที่ 5 จะต้องมีค่าใช้จ่าย ADP Code = 30001 ถ้าไม่มี Tools เติมให้ · และรายการ 30001 ที่ออกในแฟ้ม ADP ต้องมีข้อมูล LMP มาแสดง อ่านจาก opdscreen.lmp_date ของวิสิตนั้น ถ้าว่าง ให้ระบุวันที่ในช่อง LMP หรือติ๊ก "ใช้วันที่รับบริการ" เพื่อให้ระบบใช้วันที่รับบริการ (ovst.vstdate) ของแต่ละวิสิตเป็น LMP แล้วกดปุ่มบันทึก LMP ระบบจะอัพเดท opdscreen.lmp_date ตาม vn ที่เลือก', 'ลำดับที่ 6 ตรวจว่ามีรายการยา MORPHINE หรือไม่ — ดูจาก drugitems.nhso_adp_code ที่มีค่า M0001 ถึง M0015 แสดงในคอลัมน์ว่า มี / ไม่มี', 'ลำดับที่ 7 ต้องไม่มีค่าใช้จ่าย ADP Code = ER-EXT หรือ WALKIN — ถ้าพบ Tools ตัดออกให้', '---', 'ฐานกับลำดับ 1 เป็นเงื่อนไขคัดกรอง ถ้าไม่เข้าเงื่อนไขจะไม่ถูกดึงมาแสดง (ลำดับ 1 ขอแค่มีรายการใดรายการหนึ่ง)', 'ลำดับ 1-7 เป็นผลตรวจ ดึงมาแสดงทั้งหมดแล้วติดธงไว้ที่คอลัมน์ สถานะ / สิ่งที่ต้องแก้', 'ลำดับ 3-4 ตรวจเฉพาะวิสิตที่มีรหัสเดิมหรือรหัสใหม่อยู่แล้ว ไม่มีทั้งคู่ถือว่าไม่ใช่บริการกลุ่มนั้น จึงไม่ตรวจ', 'การเปลี่ยนรหัสของลำดับ 3-4 เปลี่ยนที่ opitemrece.icode ให้ชี้ไปรายการของรหัสใหม่ จำนวนกับราคาที่คีย์ไว้คงเดิม', 'ลำดับที่ 6 เป็นข้อมูลประกอบ ไม่ได้ใช้ตัดสินว่าวิสิตสมบูรณ์หรือไม่', 'ICD9 ตรวจจากทั้ง doctor_operation.icd9 และ ovstdiag.icd10 · ตอนเติมจะเขียนลง ovstdiag', 'ปรับเงื่อนไขชุดนี้เมื่อ 3 พ.ย. 2569 — เดิมลำดับ 1 ใช้ ADP 55911 + Cons01 และไม่มีการเปลี่ยนรหัส / ADP 30001 / LMP / MORPHINE'],
                 endpoint: '/api/get-feeschedule-palliative',
                 title: '🕊️ กองทุนบริการประคับประคอง (Palliative care)',
                 cond: 'ฐาน: สิทธิ UCS/WEL + คนไทย (99) · ลำดับ 1: ADP Cons01 + Eva001 · ลำดับ 2: Z515 + Z718 · ลำดับ 3: 52321→PALOC + ICD9 9396 · ลำดับ 4: 55811/55812→PALDS + ICD9 9357/9356 · ลำดับ 5: ADP 30001 + LMP · ลำดับ 6: ยา MORPHINE · ลำดับ 7: ต้องไม่มี WALKIN/ER-EXT',
@@ -1536,11 +1568,11 @@
             var fund = FUND_ENDPOINTS[window.currentFileView] || {};
             var title = titleText || fund.title || '';
             return '<div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:10px;">' +
-                     '<h3 style="margin:0; color:#1565c0;">' + tblEsc(title) + '</h3>' +
+                     '<h3 style="margin:0; color:#3a74ad;">' + tblEsc(title) + '</h3>' +
                      fundOptBar() +
                      '<button onclick="showAbout()" title="ดูเงื่อนไขของเมนูนี้"' +
-                     ' style="margin-left:auto; padding:6px 14px; border:1px solid #1565c0; background:white;' +
-                     ' color:#1565c0; border-radius:7px; font-size:13px; font-weight:600; cursor:pointer;">' +
+                     ' style="margin-left:auto; padding:6px 14px; border:1px solid #3a74ad; background:white;' +
+                     ' color:#3a74ad; border-radius:7px; font-size:13px; font-weight:600; cursor:pointer;">' +
                      'ℹ️ About</button>' +
                    '</div>';
         }
@@ -1566,19 +1598,148 @@
             paintTable();
         }
 
+        // ---------- บันทึกรายชื่อกองทุนในเมนูด้านซ้ายเป็นไฟล์ Excel ----------
+        // อ่านจากเมนูบนหน้าจอโดยตรง เพิ่ม/ลด/แก้เมนูเมื่อไหร่ ไฟล์ก็เปลี่ยนตามเอง
+        // ไม่ต้องมาไล่แก้รายชื่อซ้ำอีกที่
+        // ฟอนต์ทั้งไฟล์ใช้ TH Sarabun New ขนาด 16 (หัวเรื่องใหญ่กว่าเล็กน้อย)
+        function exportMenuExcel() {
+            if (typeof XLSX === 'undefined') {
+                uiNotice('❌ ไม่พบไลบรารีสำหรับสร้างไฟล์ Excel (xlsx.bundle.js)');
+                return;
+            }
+            var side = document.querySelector('.left-sidebar');
+            if (!side) { uiNotice('ไม่พบเมนูด้านซ้าย'); return; }
+
+            var FONT = 'TH Sarabun New', SZ = 16;
+
+            // ---- รวบรวมรายการตามลำดับที่แสดงจริงบนจอ ----
+            // หัวข้อหลัก (file-menu-head) และหัวข้อกลุ่ม (file-menu-group) คลิกไม่ได้
+            // จึงไม่นับเป็นกองทุน แต่เก็บไว้เป็นคอลัมน์ หมวด ของเมนูย่อยที่ตามมา
+            var head = '', group = '', no = 0, rows = [];
+            var clean = function (v) { return String(v || '').replace(/\s+/g, ' ').trim(); };
+
+            Array.prototype.forEach.call(side.children, function (el) {
+                if (!el.classList) return;
+                if (el.classList.contains('file-menu-head')) {
+                    // บรรทัดแรกคือชื่อหัวข้อ ส่วนคำอธิบายอยู่ใน span ที่ซ้อนอยู่
+                    head = clean(el.childNodes.length ? el.childNodes[0].nodeValue : el.textContent);
+                    group = '';
+                    return;
+                }
+                if (el.classList.contains('file-menu-group')) {
+                    group = clean(el.textContent);
+                    return;
+                }
+                if (!el.classList.contains('file-menu-item')) return;
+
+                var key = el.getAttribute('data-file') || '';
+                var t = el.querySelector('.file-menu-item-title');
+                var c = el.querySelector('.file-menu-item-code');
+                var cfg = (window.FUND_ENDPOINTS || {})[key] || {};
+                var cat = el.classList.contains('sub')
+                        ? (head + (group ? ' › ' + group : ''))
+                        : '—';
+                no++;
+                rows.push([no, cat, clean(t && t.textContent), clean(c && c.textContent),
+                           clean(cfg.cond), key]);
+            });
+
+            if (!rows.length) { uiNotice('ไม่พบรายการกองทุนในเมนู'); return; }
+
+            // ---- ประกอบแผ่นงาน ----
+            var HEAD = ['ลำดับ', 'หมวด', 'ชื่อกองทุน', 'คำอธิบายในเมนู', 'เงื่อนไขโดยย่อ', 'รหัสเมนู'];
+            var THM = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+                       'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+            var d = new Date();
+            var thDate = d.getDate() + ' ' + THM[d.getMonth()] + ' ' + (d.getFullYear() + 543);
+            var TITLE = 'รายการกองทุน Fee Schedule ที่ตรวจสอบได้';
+            var SUB = 'ทั้งหมด ' + rows.length + ' กองทุน · ออกรายงานเมื่อ ' + thDate;
+
+            var aoa = [[TITLE], [SUB], [], HEAD].concat(rows);
+            var ws = XLSX.utils.aoa_to_sheet(aoa);
+            var R_TITLE = 0, R_SUB = 1, R_HEAD = 3, R_BODY = 4;
+            var NC = HEAD.length;
+
+            // ตัวช่วยจัดรูปแบบช่อง — ทุกช่องใช้ฟอนต์เดียวกันหมด
+            function sty(o) {
+                o = o || {};
+                var f = { name: FONT, sz: o.sz || SZ };
+                if (o.bold) f.bold = true;
+                if (o.color) f.color = { rgb: o.color };
+                var st = {
+                    font: f,
+                    alignment: { vertical: o.v || 'top', wrapText: o.wrap !== false }
+                };
+                if (o.h) st.alignment.horizontal = o.h;
+                if (o.fill) st.fill = { patternType: 'solid', fgColor: { rgb: o.fill } };
+                if (o.border) {
+                    var b = { style: 'thin', color: { rgb: 'BBDEFB' } };
+                    st.border = { top: b, bottom: b, left: b, right: b };
+                }
+                return st;
+            }
+            // ช่องว่างในแถวที่ผสานไว้ไม่มีอยู่จริง ต้องสร้างก่อน สีพื้นถึงจะลากยาวทั้งแถว
+            function cell(r, c) {
+                var a = XLSX.utils.encode_cell({ r: r, c: c });
+                if (!ws[a]) ws[a] = { t: 's', v: '' };
+                return ws[a];
+            }
+
+            // หัวเรื่อง + บรรทัดรอง ผสานเต็มความกว้างตาราง
+            for (var c0 = 0; c0 < NC; c0++) {
+                cell(R_TITLE, c0).s = sty({ sz: 20, bold: true, color: 'FFFFFF', fill: '1565C0', h: 'center', v: 'center' });
+                cell(R_SUB, c0).s   = sty({ color: '616161', h: 'center', v: 'center' });
+            }
+            ws['!merges'] = [
+                { s: { r: R_TITLE, c: 0 }, e: { r: R_TITLE, c: NC - 1 } },
+                { s: { r: R_SUB, c: 0 },   e: { r: R_SUB, c: NC - 1 } }
+            ];
+
+            // หัวตาราง
+            for (var c1 = 0; c1 < NC; c1++) {
+                cell(R_HEAD, c1).s = sty({ bold: true, color: 'FFFFFF', fill: '2196F3',
+                                           h: 'center', v: 'center', border: true });
+            }
+
+            // เนื้อตาราง — แถวคู่ไล่สีอ่อนให้อ่านง่าย
+            var MID = { 0: 'center', 5: 'center' };
+            rows.forEach(function (row, ri) {
+                var r = R_BODY + ri;
+                for (var c2 = 0; c2 < NC; c2++) {
+                    cell(r, c2).s = sty({
+                        h: MID[c2],
+                        fill: (ri % 2 === 1) ? 'F5F9FF' : null,
+                        border: true
+                    });
+                }
+            });
+
+            // ความกว้างคอลัมน์ ความสูงแถวหัว และระยะขอบกระดาษ
+            ws['!cols'] = [{ wch: 7 }, { wch: 30 }, { wch: 46 }, { wch: 40 }, { wch: 78 }, { wch: 18 }];
+            ws['!rows'] = [{ hpt: 30 }, { hpt: 22 }, { hpt: 8 }, { hpt: 26 }];
+            ws['!margins'] = { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 };
+            // ใส่ตัวกรองที่หัวตาราง กรองต่อใน Excel ได้เลย
+            ws['!autofilter'] = { ref: XLSX.utils.encode_range({
+                s: { r: R_HEAD, c: 0 }, e: { r: R_HEAD + rows.length, c: NC - 1 } }) };
+
+            var wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'เมนูกองทุน');
+            XLSX.writeFile(wb, 'FeeSchedule_เมนูกองทุน_' + d.toISOString().slice(0, 10) + '.xlsx');
+        }
+
         // ---------- บันทึกเป็นไฟล์ Excel ----------
         // เอาเฉพาะที่แสดงอยู่บนจอ (ตามปุ่มกรอง ทั้งหมด/ไม่สมบูรณ์/สมบูรณ์)
         // ระบายสีแดงช่องเดียวกับที่เห็นบนหน้าจอ จะได้เอาไปไล่แก้ต่อได้เลย
         function exportExcel() {
             if (typeof XLSX === 'undefined') {
-                alert('❌ ไม่พบไลบรารีสำหรับสร้างไฟล์ Excel (xlsx.bundle.js)');
+                uiNotice('❌ ไม่พบไลบรารีสำหรับสร้างไฟล์ Excel (xlsx.bundle.js)');
                 return;
             }
             var t = window.tbl;
-            if (!t || !t.rows || !t.rows.length) { alert('ยังไม่มีข้อมูลให้บันทึก'); return; }
+            if (!t || !t.rows || !t.rows.length) { uiNotice('ยังไม่มีข้อมูลให้บันทึก'); return; }
 
             var rows = tblRows();
-            if (!rows.length) { alert('ไม่มีข้อมูลในตัวกรองที่เลือกอยู่'); return; }
+            if (!rows.length) { uiNotice('ไม่มีข้อมูลในตัวกรองที่เลือกอยู่'); return; }
 
             var cols = Object.keys(rows[0]).filter(function (c) { return c !== '_bad'; });
             var data = rows.map(function (r) {
@@ -1739,7 +1900,7 @@
                 return '<option value="' + n + '"' + (n === t.size ? ' selected' : '') + '>' + n + '</option>';
             }).join('');
 
-            var on  = 'padding:6px 12px; border:1px solid #90caf9; background:white; color:#1565c0;' +
+            var on  = 'padding:6px 12px; border:1px solid #bcdcf4; background:white; color:#3a74ad;' +
                       ' border-radius:7px; font-size:13px; font-weight:600; cursor:pointer;';
             var off = on + ' opacity:.35; cursor:not-allowed;';
 
@@ -1773,14 +1934,14 @@
             }
 
             var h = '<div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:6px;">' +
-                      '<h3 style="margin:0; color:#1565c0;">' + esc(t.title) + '</h3>' + fundOptBar() + filterBar + pager +
+                      '<h3 style="margin:0; color:#3a74ad;">' + esc(t.title) + '</h3>' + fundOptBar() + filterBar + pager +
                       '<button onclick="exportExcel()" title="บันทึกข้อมูลที่แสดงอยู่เป็นไฟล์ Excel"' +
                       ' style="margin-left:auto; padding:6px 14px; border:none; background:#2e7d32;' +
                       ' color:white; border-radius:7px; font-size:13px; font-weight:600; cursor:pointer;">' +
                       '📗 Export Excel</button>' +
                       '<button onclick="showAbout()" title="ดูเงื่อนไขของเมนูนี้"' +
-                      ' style="padding:6px 14px; border:1px solid #1565c0; background:white;' +
-                      ' color:#1565c0; border-radius:7px; font-size:13px; font-weight:600; cursor:pointer;">' +
+                      ' style="padding:6px 14px; border:1px solid #3a74ad; background:white;' +
+                      ' color:#3a74ad; border-radius:7px; font-size:13px; font-weight:600; cursor:pointer;">' +
                       'ℹ️ About</button>' +
                     '</div>' +
                     '<div style="font-size:13px; color:#607d8b; margin-bottom:14px;">' + t.subtitle +
@@ -1799,6 +1960,7 @@
                      '<label style="font-size:12px; color:#795548; cursor:pointer;">' +
                      '<input type="checkbox" onclick="toggleAllCut(this)"' + (picked && picked === opts.cutCount ? ' checked' : '') + '> เลือกทั้งหมดที่ต้องตัด (ทุกหน้า)</label>' +
                      '<span style="font-size:12px; color:#795548;">เลือกไว้ <b>' + picked + '</b> วิสิต</span>' +
+                     lockBar() +
                      fundChoiceBar('cut') +
                      '</div>';
             }
@@ -1821,6 +1983,7 @@
                      '<label style="font-size:12px; color:#8d6e63; cursor:pointer;">' +
                      '<input type="checkbox" onclick="toggleAllFix(this)"' + (picked2 && picked2 === opts.fixCount ? ' checked' : '') + '> เลือกทั้งหมดที่ต้องเพิ่ม (ทุกหน้า)</label>' +
                      '<span style="font-size:12px; color:#8d6e63;">เลือกไว้ <b>' + picked2 + '</b> วิสิต</span>' +
+                     lockBar() +
                      fundChoiceBar() +
                      // ปุ่มเสริมของบางกองทุน: ต้องกรอกค่าเองก่อนกด (ประคับประคอง ลำดับ 5 — LMP)
                      fundFixExtraBar(fundNow) +
@@ -1840,8 +2003,8 @@
             // ไม่ใช่ที่ช่อง พอ sticky แล้วเส้นขอบจะเลื่อนหลุดไปกับข้อมูล
             // และช่องที่ sticky ต้องมีพื้นหลังทึบของตัวเอง ไม่งั้นข้อมูลจะวิ่งทะลุขึ้นมา
             var CHK_W = 54;                                   // ความกว้างคอลัมน์ติ๊ก (คงที่ จะได้คำนวณระยะ left ได้)
-            var LINE  = 'border-right:1px solid #e3f2fd; border-bottom:1px solid #e3f2fd;';
-            var HEAD_BG = '#2196f3';
+            var LINE  = 'border-right:1px solid #e9f3fb; border-bottom:1px solid #e9f3fb;';
+            var HEAD_BG = '#4e8cc6';
             var stickyEdge = 'box-shadow:2px 0 5px rgba(38,50,56,.12);';   // เงาบอกขอบเขตคอลัมน์ที่ตรึงไว้
 
             // ตำแหน่ง left ของแต่ละคอลัมน์ติ๊ก เรียงตามที่แสดงจริง
@@ -1858,7 +2021,7 @@
                        ' width:' + CHK_W + 'px; min-width:' + CHK_W + 'px;' + (edge ? stickyEdge : '');
             };
 
-            h += '<div style="overflow:auto; max-height:68vh; border:1px solid #e3f2fd; border-radius:8px;">' +
+            h += '<div style="overflow:auto; max-height:68vh; border:1px solid #e9f3fb; border-radius:8px;">' +
                  '<table style="width:100%; border-collapse:separate; border-spacing:0; font-size:13px; white-space:nowrap;">' +
                  '<thead><tr>' +
                  (opts.cut ? '<th style="' + thChk(cutLeft, lastChk === 'cut') + '">ตัด</th>' : '') +
@@ -1873,7 +2036,7 @@
                 var need = opts.cut && rowNeedsCut(r);
                 var needFix = opts.fix && rowNeedsFix(r);
                 var vn = String(r['VN'] === undefined ? '' : r['VN']);
-                var bg = need ? '#fff8e1' : (needFix ? '#ffebee' : (i % 2 === 0 ? '#f5f9ff' : 'white'));
+                var bg = need ? '#fff8e1' : (needFix ? '#ffebee' : (i % 2 === 0 ? '#f7fbff' : 'white'));
                 var td = 'padding:8px; ' + LINE + ' background:' + bg + ';';
                 // ช่องติ๊กพกพื้นหลังของแถวติดตัวไป จะได้ไม่โปร่งตอนเลื่อนแนวนอน
                 var tdChk = function (left, edge) {
@@ -1887,12 +2050,21 @@
                            ', this.value, this.checked)">';
                 };
 
+                // แถวที่แก้ด้วย Tools ไม่ได้ ใส่กุญแจไว้แทนช่องว่าง จะได้รู้ว่าไม่ใช่ลืมติ๊ก
+                var lockWhy = rowLockReason(r);
+                var lockTip = lockWhy ? 'Tools แก้ให้ไม่ได้ · ' + lockWhy + ' — ต้องไปแก้ในโปรแกรมหลัก' : '';
+                var lockMark = lockWhy
+                    ? '<span title="' + esc(lockTip) + '" style="color:#a1887f; cursor:help;">🔒</span>'
+                    : '';
+
                 h += '<tr>';
                 if (opts.cut) {
-                    h += '<td style="' + tdChk(cutLeft, lastChk === 'cut') + '">' + (need ? box('cut') : '') + '</td>';
+                    h += '<td style="' + tdChk(cutLeft, lastChk === 'cut') + '">' +
+                         (need ? box('cut') : (opts.fix ? '' : lockMark)) + '</td>';
                 }
                 if (opts.fix) {
-                    h += '<td style="' + tdChk(fixLeft, lastChk === 'fix') + '">' + (needFix ? box('fix') : '') + '</td>';
+                    h += '<td style="' + tdChk(fixLeft, lastChk === 'fix') + '">' +
+                         (needFix ? box('fix') : lockMark) + '</td>';
                 }
                 h += '<td style="' + td + '">' + (start + i + 1).toLocaleString() + '</td>';
                 cols.forEach(function (c) {
@@ -1916,10 +2088,10 @@
 
             var df = document.getElementById('dateFrom').value;
             var dt = document.getElementById('dateTo').value;
-            if (!df || !dt) { alert('กรุณาเลือกวันที่เริ่มต้นและวันที่สิ้นสุด'); return; }
+            if (!df || !dt) { uiNotice('กรุณาเลือกวันที่เริ่มต้นและวันที่สิ้นสุด'); return; }
 
             var cfg = getDatabaseConfig();
-            if (!cfg) { alert('⚠️ ไม่พบการเชื่อมต่อฐานข้อมูล'); return; }
+            if (!cfg) { uiNotice('⚠️ ไม่พบการเชื่อมต่อฐานข้อมูล'); return; }
 
             var area = document.getElementById('content-area');
             showFundMessage('กำลังโหลดข้อมูล...', 'กรุณารอสักครู่', fund.title);
@@ -1951,7 +2123,9 @@
                 // เมนูที่มีข้อ "ถ้ามีให้ตัดออก" ใช้ needCut เป็นตัวนับ "ต้องแก้ไข"
                 var over = countIncomplete(data);
                 updateStatistics(data.count, data.count - over, over);
-                var sub = fund.cond;
+                // แปะชื่อของรหัส ADP ต่อท้ายรหัส ให้อ่านแล้วรู้ว่าแต่ละรหัสคือบริการอะไร
+                await ensureAdpNames();
+                var sub = adpAnnotate(fund.cond);
                 if (data.limitText)     sub += ' &nbsp;·&nbsp; เพดาน: ' + data.limitText;
                 if (data.needCut)       sub += ' &nbsp;·&nbsp; <b style="color:#e65100;">ต้องตัดรายการ ' + data.needCut + ' วิสิต</b>';
                 if (data.excluded)      sub += ' &nbsp;·&nbsp; <b style="color:#6d4c41;">ตัดออกจากกองทุน ' + data.excluded + ' วิสิต' +
@@ -2037,8 +2211,8 @@
                        '</label>';
             }).join('');
 
-            var box = 'background:white; border:1px solid #e3f2fd; border-radius:12px; padding:16px; margin-bottom:14px;';
-            var lbl = 'display:block; font-size:13px; font-weight:700; color:#1565c0; margin-bottom:8px;';
+            var box = 'background:white; border:1px solid #e9f3fb; border-radius:12px; padding:16px; margin-bottom:14px;';
+            var lbl = 'display:block; font-size:13px; font-weight:700; color:#3a74ad; margin-bottom:8px;';
             var inp = 'padding:8px 10px; border:1px solid #cfd8dc; border-radius:8px; font-size:13px;';
 
             area.innerHTML =
@@ -2053,8 +2227,8 @@
                   '<div id="er-dep-list" style="max-height:260px; overflow-y:auto; border:1px solid #cfd8dc;' +
                   ' border-radius:8px; padding:6px;">' + opts + '</div>' +
                   '<div style="display:flex; align-items:center; gap:12px; margin-top:8px; flex-wrap:wrap;">' +
-                    '<button type="button" onclick="erSelectShown(true)" style="padding:5px 12px; border:1px solid #90caf9;' +
-                    ' background:white; color:#1565c0; border-radius:7px; font-size:12px; cursor:pointer;">เลือกที่แสดงอยู่ทั้งหมด</button>' +
+                    '<button type="button" onclick="erSelectShown(true)" style="padding:5px 12px; border:1px solid #bcdcf4;' +
+                    ' background:white; color:#3a74ad; border-radius:7px; font-size:12px; cursor:pointer;">เลือกที่แสดงอยู่ทั้งหมด</button>' +
                     '<button type="button" onclick="erSelectShown(false)" style="padding:5px 12px; border:1px solid #cfd8dc;' +
                     ' background:white; color:#607d8b; border-radius:7px; font-size:12px; cursor:pointer;">ล้างที่เลือก</button>' +
                     '<span id="er-dep-count" style="font-size:12px; color:#607d8b;"></span>' +
@@ -2095,7 +2269,7 @@
                   ' และ รพ. ในจังหวัดเดียวกันที่ hospital_type_id 5/6/7</div>' +
                 '</div>' +
 
-                '<button onclick="applyErFilter()" style="padding:11px 24px; background:linear-gradient(135deg,#42a5f5,#2196f3); color:white; border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">🔍 ค้นหาด้วยค่าที่ตั้งไว้</button>';
+                '<button onclick="applyErFilter()" style="padding:11px 24px; background:linear-gradient(135deg,#69a3d8,#4e8cc6); color:white; border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">🔍 ค้นหาด้วยค่าที่ตั้งไว้</button>';
 
             erUpdateDepCount();
         }
@@ -2150,7 +2324,7 @@
         function applyErFilter() {
             var deps = Array.prototype.map.call(
                 document.querySelectorAll('.er-dep-chk:checked'), function (c) { return c.value; });
-            if (!deps.length) { alert('กรุณาเลือกห้องตรวจอย่างน้อย 1 ห้อง'); return; }
+            if (!deps.length) { uiNotice('กรุณาเลือกห้องตรวจอย่างน้อย 1 ห้อง'); return; }
 
             window.erFilter = {
                 departments: deps,
@@ -2220,8 +2394,8 @@
                 var on = saved.groups.indexOf(k) !== -1;
                 return '<label class="pt-grp-chip"' +
                        ' style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px;' +
-                       ' border:1px solid ' + (on ? '#1565c0' : '#cfd8dc') + '; border-radius:999px;' +
-                       ' background:' + (on ? '#e3f2fd' : 'white') + '; font-size:13px; cursor:pointer;">' +
+                       ' border:1px solid ' + (on ? '#3a74ad' : '#cfd8dc') + '; border-radius:999px;' +
+                       ' background:' + (on ? '#e9f3fb' : 'white') + '; font-size:13px; cursor:pointer;">' +
                        '<input type="checkbox" class="pt-grp-chk" value="' + esc(k) + '"' + (on ? ' checked' : '') +
                        ' onchange="ptGroupChanged()">' +
                        esc(k) + ' <span style="color:#90a4ae;">(' + groups[k] + ')</span>' +
@@ -2244,8 +2418,8 @@
                        '</label>';
             }).join('');
 
-            var box = 'background:white; border:1px solid #e3f2fd; border-radius:12px; padding:16px; margin-bottom:14px;';
-            var lbl = 'display:block; font-size:13px; font-weight:700; color:#1565c0; margin-bottom:8px;';
+            var box = 'background:white; border:1px solid #e9f3fb; border-radius:12px; padding:16px; margin-bottom:14px;';
+            var lbl = 'display:block; font-size:13px; font-weight:700; color:#3a74ad; margin-bottom:8px;';
             var inp = 'padding:8px 10px; border:1px solid #cfd8dc; border-radius:8px; font-size:13px;';
 
             area.innerHTML =
@@ -2269,8 +2443,8 @@
                   '<div id="pt-list" style="max-height:300px; overflow-y:auto; border:1px solid #cfd8dc;' +
                   ' border-radius:8px; padding:6px;">' + rows + '</div>' +
                   '<div style="display:flex; align-items:center; gap:12px; margin-top:8px; flex-wrap:wrap;">' +
-                    '<button type="button" onclick="ptSelectShown(true)" style="padding:5px 12px; border:1px solid #90caf9;' +
-                    ' background:white; color:#1565c0; border-radius:7px; font-size:12px; cursor:pointer;">เลือกที่แสดงอยู่ทั้งหมด</button>' +
+                    '<button type="button" onclick="ptSelectShown(true)" style="padding:5px 12px; border:1px solid #bcdcf4;' +
+                    ' background:white; color:#3a74ad; border-radius:7px; font-size:12px; cursor:pointer;">เลือกที่แสดงอยู่ทั้งหมด</button>' +
                     '<button type="button" onclick="ptSelectShown(false)" style="padding:5px 12px; border:1px solid #cfd8dc;' +
                     ' background:white; color:#607d8b; border-radius:7px; font-size:12px; cursor:pointer;">ล้างที่เลือก</button>' +
                     '<span id="pt-count" style="font-size:12px; color:#607d8b;"></span>' +
@@ -2281,7 +2455,7 @@
                 '</div>' +
 
                 '<button onclick="applyPttypeFilter()" style="padding:11px 24px;' +
-                ' background:linear-gradient(135deg,#42a5f5,#2196f3); color:white; border:none; border-radius:8px;' +
+                ' background:linear-gradient(135deg,#69a3d8,#4e8cc6); color:white; border:none; border-radius:8px;' +
                 ' font-size:14px; font-weight:600; cursor:pointer;">📄 สร้างไฟล์</button>';
 
             ptFilter();   // ใช้กลุ่มที่จำไว้กรองทันทีตั้งแต่เปิดแผง
@@ -2314,8 +2488,8 @@
         function ptPaintChips() {
             document.querySelectorAll('.pt-grp-chip').forEach(function (chip) {
                 var on = chip.querySelector('.pt-grp-chk').checked;
-                chip.style.borderColor = on ? '#1565c0' : '#cfd8dc';
-                chip.style.background = on ? '#e3f2fd' : 'white';
+                chip.style.borderColor = on ? '#3a74ad' : '#cfd8dc';
+                chip.style.background = on ? '#e9f3fb' : 'white';
             });
         }
 
@@ -2347,20 +2521,156 @@
             ptSaveSelection();
             var df = document.getElementById('dateFrom').value;
             var dt = document.getElementById('dateTo').value;
-            if (!df || !dt) { alert('กรุณาเลือกช่วงวันที่ด้านบนก่อน'); return; }
+            if (!df || !dt) { uiNotice('กรุณาเลือกช่วงวันที่ด้านบนก่อน'); return; }
             searchData();
         }
 
+        // ---------- ชื่อของรหัส ADP ที่แสดงคู่กับรหัสในเงื่อนไข ----------
+        // เงื่อนไขที่แสดงมีแต่ตัวรหัส เช่น "ADP Code = 42333" ซึ่งอ่านแล้วไม่รู้ว่าคืออะไร
+        // จึงไปอ่านชื่อจากตาราง nhso_adp_code ของโรงพยาบาลมาต่อท้ายให้
+        //
+        // ข้อควรระวัง: ห้ามไล่แปะชื่อให้ทุกเลขในข้อความ เพราะตาราง nhso_adp_code
+        // เก็บรหัสหัตถการ ICD9 ไว้ด้วย (เช่น 2721, 9851) ถ้าแปะมั่วจะเอาชื่อหัตถการ
+        // ไปขึ้นตรงเลขอายุหรือรหัส ICD9 จึงแปะเฉพาะรหัสที่อยู่หลังคำว่า ADP เท่านั้น
+        var ADP_NAMES = null;            // { รหัสตัวพิมพ์ใหญ่: ชื่อ }
+        var ADP_LOADING = null;
+
+        // "ADP type 5" พูดถึงประเภท ไม่ใช่ตัวรหัส จึงต้องแยกออก
+        function adpMarkRe() {
+            return /ADP\s*(Code|code|CODE|type|Type|TYPE)?\s*(=|เท่ากับ)?\s*/g;
+        }
+        var ADP_TOKEN = /^[A-Za-z0-9_][A-Za-z0-9_\-]*/;
+        // ตัวคั่นระหว่างรหัส รวมถึงวงเล็บสั้น ๆ อย่าง "55020 (ในเวลา) หรือ 55021"
+        var ADP_SEP = /^(\s*\([^()]{0,40}\)\s*(หรือ|และ|,|\/)?\s*|\s*(หรือ|และ|,|\/|\+)\s*|\s+)/;
+
+        // รวบรวมคำที่อาจเป็นรหัส เอาไปให้ server ตรวจว่าตัวไหนมีจริง
+        // ตรงนี้เก็บเผื่อไว้กว้าง ๆ ได้ เพราะตอนแปะชื่อจะคัดอีกชั้นอยู่แล้ว
+        function adpCandidates(text, bag) {
+            var s = String(text == null ? '' : text), re = adpMarkRe(), m;
+            while ((m = re.exec(s))) {
+                if (m[1] && /type/i.test(m[1])) continue;
+                var win = s.slice(m.index + m[0].length, m.index + m[0].length + 90);
+                (win.match(/[A-Za-z0-9_][A-Za-z0-9_\-]*/g) || []).forEach(function (t) {
+                    bag[t.toUpperCase()] = true;
+                    t.split('-').forEach(function (p) { if (p) bag[p.toUpperCase()] = true; });
+                });
+            }
+        }
+
+        // โหลดชื่อครั้งเดียวต่อการเปิดหน้า ใช้ร่วมกันทุกเมนู
+        function ensureAdpNames() {
+            if (ADP_NAMES) return Promise.resolve(ADP_NAMES);
+            if (ADP_LOADING) return ADP_LOADING;
+            var bag = {};
+            Object.keys(FUND_ENDPOINTS).forEach(function (k) {
+                var f = FUND_ENDPOINTS[k] || {};
+                adpCandidates(f.cond, bag);
+                (f.about || []).forEach(function (L) { adpCandidates(L, bag); });
+            });
+            ADP_LOADING = erPost('/api/get-adp-code-names', { codes: Object.keys(bag) })
+                .then(function (d) {
+                    ADP_NAMES = (d && d.success && d.names) ? d.names : {};
+                    return ADP_NAMES;
+                })
+                // อ่านชื่อไม่ได้ก็ไม่ควรทำให้หน้าพัง แสดงรหัสเปล่า ๆ เหมือนเดิม
+                .catch(function () { ADP_NAMES = {}; return ADP_NAMES; });
+            return ADP_LOADING;
+        }
+
+        // ตัดส่วนที่ซ้ำกับตัวรหัสและหมวดออก ให้เหลือแต่ชื่อบริการ แล้วตัดความยาว
+        function adpShortName(name) {
+            var t = String(name == null ? '' : name).trim();
+            if (!t) return '';
+            t = t.replace(/^[A-Za-z0-9_]+\s*\(\d+-[^)]*\)\s*-?\s*/, '');   // 90004 (4-...) 
+            t = t.replace(/^\(\d+-[^)]*\)\s*-?\s*/, '');                     // (5-Project code)-
+            t = t.replace(/^[A-Za-z0-9_]+\s*-\s*/, '');                       // 2206-
+            // บางชื่อเหลือขีดค้างอยู่ข้างหน้าหลังตัดหมวดออก
+            t = t.replace(/^[-–—\s]+/, '');
+            t = t.trim();
+            if (t.length > 60) t = t.slice(0, 59) + '…';
+            return t;
+        }
+
+        function adpChip(code, name) {
+            var short = adpShortName(name);
+            if (!short) return tblEsc(code);
+            // ครอบวงเล็บไว้ เผื่อก๊อปข้อความออกไปจะได้ยังแยกออกว่าส่วนไหนคือชื่อ
+            return tblEsc(code) + ' <span class="adp-name" title="' +
+                   tblEsc(code + ' — ' + name) + '">(' + tblEsc(short) + ')</span>';
+        }
+
+        // คืน HTML ของคำหนึ่งคำ ถ้าไม่ใช่รหัสที่มีจริงคืนค่าว่าง
+        function adpToken(tok) {
+            var hit = ADP_NAMES[tok.toUpperCase()];
+            if (hit !== undefined) return adpChip(tok, hit);
+            if (tok.indexOf('-') < 0) return '';
+            // อาจเขียนเป็นช่วง เช่น 80032-80040 หรือ HD0001-HD0005
+            var parts = tok.split('-'), out = '';
+            for (var i = 0; i < parts.length; i++) {
+                var nm = ADP_NAMES[String(parts[i]).toUpperCase()];
+                if (nm === undefined) return '';
+                out += (i ? ' - ' : '') + adpChip(parts[i], nm);
+            }
+            return out;
+        }
+
+        // ไล่อ่านรายการรหัสที่ตามหลังคำว่า ADP ไปเรื่อย ๆ จนเจอคำที่ไม่ใช่รหัส
+        function adpScan(s, p) {
+            var html = '', i = p, found = 0;
+            while (i < s.length) {
+                var rest = s.slice(i);
+                var tok = ADP_TOKEN.exec(rest);
+                if (tok) {
+                    var piece = adpToken(tok[0]);
+                    if (!piece) break;
+                    html += piece;
+                    i += tok[0].length;
+                    found++;
+                    continue;
+                }
+                var sep = ADP_SEP.exec(rest);
+                if (!sep || !found) break;
+                // กินตัวคั่นต่อเมื่อข้างหลังยังเป็นรหัสอยู่ ไม่งั้นจะกลืนข้อความธรรมดาไปด้วย
+                var after = rest.slice(sep[0].length);
+                var t2 = ADP_TOKEN.exec(after);
+                if (!t2 || !adpToken(t2[0])) break;
+                html += tblEsc(sep[0]);
+                i += sep[0].length;
+            }
+            return found ? { end: i, html: html } : null;
+        }
+
+        // แปลงข้อความเงื่อนไขเป็น HTML พร้อมชื่อรหัส (ส่วนที่ไม่ใช่รหัสยัง escape ตามเดิม)
+        function adpAnnotate(text) {
+            var s = String(text == null ? '' : text);
+            if (!ADP_NAMES) return tblEsc(s);
+            var out = '', last = 0, re = adpMarkRe(), m;
+            while ((m = re.exec(s))) {
+                if (m[1] && /type/i.test(m[1])) continue;
+                var p = m.index + m[0].length;
+                if (p < last) continue;
+                var seg = adpScan(s, p);
+                if (!seg) continue;
+                out += tblEsc(s.slice(last, p)) + seg.html;
+                last = seg.end;
+                re.lastIndex = seg.end;
+            }
+            return out + tblEsc(s.slice(last));
+        }
+
         // ---------- About: เงื่อนไขของเมนูที่เปิดอยู่ ----------
-        function showAbout() {
+        async function showAbout() {
             var fund = FUND_ENDPOINTS[window.currentFileView] || {};
             var lines = fund.about || [];
             var esc = tblEsc;
 
+            // รอชื่อรหัส ADP ก่อน จะได้แสดงชื่อคู่กับรหัสในทุกบรรทัด
+            await ensureAdpNames();
+
             var body = lines.length
                 ? lines.map(function (L) {
                     if (L === '---') return '<hr style="border:none; border-top:1px solid #e0e0e0; margin:12px 0;">';
-                    return '<li style="margin-bottom:8px; line-height:1.6;">' + esc(L) + '</li>';
+                    return '<li style="margin-bottom:8px; line-height:1.6;">' + adpAnnotate(L) + '</li>';
                   }).join('')
                 : '<li>ยังไม่ได้ระบุเงื่อนไขสำหรับเมนูนี้</li>';
 
@@ -2376,8 +2686,8 @@
                 '<div style="background:white; border-radius:14px; max-width:900px; width:100%; max-height:80vh;' +
                 ' overflow:auto; box-shadow:0 20px 60px rgba(0,0,0,.3);">' +
                   '<div style="display:flex; align-items:center; justify-content:space-between; gap:16px;' +
-                  ' padding:18px 22px; border-bottom:1px solid #e3f2fd; position:sticky; top:0; background:white;">' +
-                    '<h3 style="margin:0; color:#1565c0;">ℹ️ เงื่อนไข — ' + esc(fund.title || '') + '</h3>' +
+                  ' padding:18px 22px; border-bottom:1px solid #e9f3fb; position:sticky; top:0; background:white;">' +
+                    '<h3 style="margin:0; color:#3a74ad;">ℹ️ เงื่อนไข — ' + esc(fund.title || '') + '</h3>' +
                     '<button onclick="document.getElementById(' + String.fromCharCode(39) + 'about-modal' + String.fromCharCode(39) + ').remove()"' +
                     ' style="padding:6px 14px; border:1px solid #cfd8dc; background:white; border-radius:7px;' +
                     ' font-size:13px; font-weight:600; cursor:pointer;">ปิด</button>' +
@@ -2395,6 +2705,79 @@
         }
         function rowNeedsCut(r) {
             return r['ต้องตัด'] === 'Y' || r['สถานะ'] === 'ต้องตัดออก';
+        }
+
+        // ---------- แถวที่ขึ้นสีแดงแต่ Tools แก้ให้ไม่ได้ ----------
+        // เช่น CA CANCER ลำดับ 5 ที่ต้องไปลงทะเบียนคลินิกมะเร็ง/ระบุ Protocol ในโปรแกรมหลัก
+        // แถวพวกนี้ไม่มีช่องติ๊ก เดิมปล่อยว่างไว้เลยดูเหมือนปุ่มเสีย ต้องบอกเหตุผลให้เห็น
+        // คืนข้อความเหตุผล หรือ '' ถ้าแถวนั้นติ๊กได้อยู่แล้ว หรือข้อมูลครบแล้ว
+        function rowLockReason(r) {
+            if (rowNeedsFix(r) || rowNeedsCut(r)) return '';
+            if (!rowIncomplete(r)) return '';
+            var why = r['สิ่งที่ต้องแก้'];
+            if (why === undefined || why === null || String(why).trim() === '') {
+                why = r['สถานะ'] || 'ไม่ผ่านเงื่อนไข';
+            }
+            return String(why).trim();
+        }
+
+        // นับแถวที่ติ๊กไม่ได้ แยกตามเหตุผล ใช้ทั้งในแถบปุ่มและในข้อความเตือน
+        function lockSummary() {
+            var rows = (window.tbl && window.tbl.rows) || [];
+            var by = {}, n = 0;
+            rows.forEach(function (r) {
+                var why = rowLockReason(r);
+                if (!why) return;
+                n++;
+                by[why] = (by[why] || 0) + 1;
+            });
+            var keys = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; });
+            return { n: n, list: keys.map(function (k) { return k + ' — ' + by[k] + ' วิสิต'; }) };
+        }
+
+        // ป้ายในแถบปุ่ม บอกว่ายังมีอีกกี่วิสิตที่ติ๊กไม่ได้ และเพราะอะไร (อยู่ใน tooltip)
+        function lockBar() {
+            var s = lockSummary();
+            if (!s.n) return '';
+            return '<span title="' + tblEsc('Tools แก้ให้ไม่ได้ ต้องไปแก้ในโปรแกรมหลัก:' +
+                       String.fromCharCode(10) + s.list.join(String.fromCharCode(10))) + '"' +
+                   ' style="font-size:12px; color:#4e342e; background:#efebe9; border:1px solid #d7ccc8;' +
+                   ' border-radius:999px; padding:3px 10px; cursor:help;">🔒 อีก ' + s.n +
+                   ' วิสิตติ๊กไม่ได้ ต้องแก้ในโปรแกรมหลัก</span>';
+        }
+
+        // ข้อความตอนกดปุ่มทั้งที่ยังไม่ได้ติ๊ก — บอกให้ชัดว่าต้องติ๊กที่ไหน
+        // และติ๊กได้กี่วิสิต เพราะบางครั้งแถวแดงเต็มหน้าแต่ติ๊กได้ไม่กี่แถว
+        function pickFirstMsg(kind) {
+            var rows = (window.tbl && window.tbl.rows) || [];
+            var col = (kind === 'cut') ? 'ตัด' : 'เพิ่ม';
+            var can = rows.filter(kind === 'cut' ? rowNeedsCut : rowNeedsFix).length;
+            var L = String.fromCharCode(10);
+            var m = 'ยังไม่ได้เลือกวิสิต' + L + L +
+                    'ติ๊กช่องในคอลัมน์ "' + col + '" ซึ่งอยู่ซ้ายสุดของตาราง ที่แถวที่ต้องการก่อน' + L +
+                    'หรือกด "เลือกทั้งหมดที่ต้อง' + col + ' (ทุกหน้า)" ในแถบเหนือตาราง' + L + L +
+                    'ช่วงวันที่นี้ติ๊กได้ ' + can + ' วิสิต';
+
+            // ตารางแบ่งหน้า ถ้าแถวที่ติ๊กได้ไปอยู่หน้าอื่น ผู้ใช้จะมองไม่เห็นช่องติ๊กเลย
+            var t = window.tbl || {};
+            var view = (typeof tblRows === 'function') ? tblRows() : (t.rows || []);
+            var size = t.size || 20;
+            var from = ((t.page || 1) - 1) * size;
+            var onPage = view.slice(from, from + size)
+                             .filter(kind === 'cut' ? rowNeedsCut : rowNeedsFix).length;
+            if (can > 0 && onPage === 0) {
+                m += L + L + 'แถวที่ติ๊กได้ไม่ได้อยู่ในหน้าที่เปิดดูอยู่' + L +
+                     'กดปุ่ม "เฉพาะที่ไม่สมบูรณ์" เหนือตาราง ให้เหลือเฉพาะแถวที่ต้องแก้' + L +
+                     'หรือใช้ "เลือกทั้งหมดที่ต้อง' + col + ' (ทุกหน้า)" ได้เลยโดยไม่ต้องหา';
+            }
+
+            var s = lockSummary();
+            if (s.n) {
+                m += L + L + 'อีก ' + s.n + ' วิสิตขึ้นสีแดงแต่ติ๊กไม่ได้ เพราะ Tools แก้ให้ไม่ได้' + L +
+                     'ต้องไปแก้ในโปรแกรมหลัก:' +
+                     s.list.map(function (x) { return L + '   · ' + x; }).join('');
+            }
+            return m;
         }
 
         // ---------- จำนวนวิสิตที่ต้องแก้ไขก่อนส่ง ----------
@@ -2437,10 +2820,117 @@
             paintTable();
         }
 
+        // ---------- กล่องข้อความ / กล่องยืนยัน ที่วาดเองในหน้า ----------
+        // ห้ามใช้ alert กับ confirm ของเบราว์เซอร์กับปุ่มที่ทำงานกับฐานข้อมูล
+        // เพราะ Chrome/Edge มีช่องติ๊ก "ป้องกันไม่ให้หน้านี้สร้างกล่องโต้ตอบเพิ่มเติม"
+        // ที่โผล่มาเมื่อเปิดกล่องติด ๆ กันหลายครั้ง ถ้าผู้ใช้เผลอติ๊กไว้ครั้งเดียว
+        // alert จะหายเงียบ และ confirm จะคืน false ทันที = ทุกปุ่มของทุกกองทุน
+        // กดแล้วไม่มีอะไรเกิดขึ้นเลย จนกว่าจะปิดแท็บ ซึ่งผู้ใช้ไม่มีทางเดาได้
+        // กล่องที่วาดเองไม่มีกลไกนี้ และแสดงข้อความหลายบรรทัดได้สวยกว่าด้วย
+        function uiDialog(msg, o) {
+            o = o || {};
+            return new Promise(function (resolve) {
+                var old = document.getElementById('ui-dialog');
+                if (old) old.remove();
+
+                var accent = o.danger ? '#c62828' : '#3a74ad';
+                var wrap = document.createElement('div');
+                wrap.id = 'ui-dialog';
+                wrap.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0;' +
+                    ' background:rgba(38,50,56,.45); display:flex; align-items:center;' +
+                    ' justify-content:center; z-index:99999; padding:20px;';
+                wrap.innerHTML =
+                    '<div style="background:#fff; border-radius:14px; max-width:640px; width:100%;' +
+                    ' max-height:82vh; display:flex; flex-direction:column;' +
+                    ' box-shadow:0 12px 40px rgba(0,0,0,.32);">' +
+                      '<div style="padding:14px 20px; border-bottom:1px solid #eceff1;' +
+                      ' font-weight:700; font-size:15px; color:' + accent + ';">' +
+                        tblEsc(o.title || 'แจ้งเตือน') + '</div>' +
+                      '<div style="padding:16px 20px; overflow:auto; font-size:14px;' +
+                      ' line-height:1.75; white-space:pre-wrap; color:#37474f;">' +
+                        tblEsc(msg) + '</div>' +
+                      '<div style="padding:12px 20px; border-top:1px solid #eceff1;' +
+                      ' display:flex; gap:10px; justify-content:flex-end;">' +
+                        (o.cancel
+                           ? '<button data-act="cancel" style="padding:8px 18px;' +
+                             ' border:1px solid #b0bec5; background:#fff; color:#455a64;' +
+                             ' border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;">' +
+                             tblEsc(o.cancel) + '</button>'
+                           : '') +
+                        '<button data-act="ok" style="padding:8px 18px; border:none;' +
+                        ' background:' + accent + '; color:#fff; border-radius:8px;' +
+                        ' font-size:13px; font-weight:600; cursor:pointer;">' +
+                          tblEsc(o.ok || 'ตกลง') + '</button>' +
+                      '</div>' +
+                    '</div>';
+
+                function done(v) {
+                    document.removeEventListener('keydown', onKey, true);
+                    wrap.remove();
+                    resolve(v);
+                }
+                function onKey(e) {
+                    if (e.key === 'Escape') { e.preventDefault(); done(false); }
+                    else if (e.key === 'Enter') { e.preventDefault(); done(true); }
+                }
+                wrap.addEventListener('click', function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-act');
+                    if (a === 'ok') done(true);
+                    else if (a === 'cancel') done(false);
+                    else if (e.target === wrap && o.cancel) done(false);
+                });
+                document.addEventListener('keydown', onKey, true);
+                document.body.appendChild(wrap);
+                var b = wrap.querySelector('button[data-act="ok"]');
+                if (b) b.focus();
+            });
+        }
+
+        // แทน alert — เรียกโดยไม่ await ก็ได้ ถ้าหลังจากนั้นไม่มีอะไรต้องรอ
+        function uiNotice(msg, title) {
+            return uiDialog(msg, { title: title || 'แจ้งเตือน' });
+        }
+        // แทน confirm — ต้อง await เสมอ
+        function uiConfirm(msg, title) {
+            return uiDialog(msg, {
+                title: title || 'ยืนยันการทำงาน', ok: 'ยืนยัน', cancel: 'ยกเลิก', danger: true
+            });
+        }
+
         // กันกดปุ่มซ้ำระหว่างที่คำขอก่อนหน้ายังทำงานอยู่
         // ถ้ายิงสองครั้งพร้อมกัน ทั้งคู่จะเช็คแล้วไม่เจอข้อมูล แล้วเขียนทั้งคู่ -> ซ้ำ
         // (ฝั่งเซิร์ฟเวอร์มีคิวกันไว้อีกชั้นแล้ว ตรงนี้กันไม่ให้ผู้ใช้ยิงซ้ำตั้งแต่แรก)
         window.tblBusy = false;
+        window.tblBusyAt = 0;        // เริ่มทำงานเมื่อไหร่ ใช้แยกว่ากำลังทำอยู่จริงหรือค้าง
+
+        function tblBusyStart() {
+            window.tblBusy = true;
+            window.tblBusyAt = Date.now();
+        }
+
+        function tblBusyEnd() {
+            window.tblBusy = false;
+            window.tblBusyAt = 0;
+        }
+
+        // เดิมปุ่มที่กดตอน tblBusy จะ return เงียบ ๆ ถ้าธงค้าง ปุ่มทั้งหน้าจะตายโดยไม่บอกอะไรเลย
+        // ตอนนี้กดแล้วต้องมีคำตอบเสมอ และถ้าค้างนานเกินปกติให้ปลดล็อกเองได้ ไม่ต้องรีเฟรช
+        async function tblBusyBlock() {
+            if (!window.tblBusy) return false;
+            var sec = window.tblBusyAt ? Math.round((Date.now() - window.tblBusyAt) / 1000) : 0;
+            if (!window.tblBusyAt || sec > 120) {
+                var L = String.fromCharCode(10);
+                if (await uiConfirm('ระบบค้างอยู่ในสถานะ "กำลังทำงาน"' +
+                            (sec ? ' มา ' + sec + ' วินาทีแล้ว' : '') + L + L +
+                            'ถ้าแน่ใจว่าไม่มีงานค้างอยู่ กด ตกลง เพื่อปลดล็อก แล้วกดปุ่มเดิมอีกครั้ง')) {
+                    tblBusyEnd();
+                    if (window.tbl && window.tbl.rows) paintTable();
+                }
+                return true;
+            }
+            uiNotice('ระบบกำลังทำงานอยู่ กรุณารอให้เสร็จก่อน');
+            return true;
+        }
 
         // ---------- หน้าต่างระบุวินิจฉัย/ICD9 ก่อนบันทึก ----------
         // กองทุนที่ตั้ง fixPopup ไว้ จะเปิดหน้าต่างนี้แทนกล่องยืนยันธรรมดา
@@ -2483,8 +2973,8 @@
                       '</div>' +
                       '<div style="padding:20px 22px;">' +
                         noChoice + body +
-                        '<div style="font-size:13px; color:#546e7a; line-height:1.8; background:#f5f9ff;' +
-                        ' border:1px solid #e3f2fd; border-radius:9px; padding:12px 14px;">' +
+                        '<div style="font-size:13px; color:#546e7a; line-height:1.8; background:#f7fbff;' +
+                        ' border:1px solid #e9f3fb; border-radius:9px; padding:12px 14px;">' +
                           'จำนวนวิสิตที่เลือกไว้: <b>' + vns.length + '</b><br>' +
                           'เขียนลง: ' + esc(fund.fixNoun || '') + '<br>' +
                           'ระบบจะเช็คซ้ำก่อนเพิ่มทุกรายการ ถ้ามีอยู่แล้วจะข้าม ' +
@@ -2539,10 +3029,10 @@
             el.innerHTML =
                 '<div style="background:#fff;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.3);' +
                 'padding:24px 28px;min-width:380px;max-width:92vw;text-align:center;">' +
-                  '<div style="font-size:17px;font-weight:700;color:#1565c0;margin-bottom:6px;">' + tblEsc(title || "กำลังประมวลผล") + '</div>' +
+                  '<div style="font-size:17px;font-weight:700;color:#3a74ad;margin-bottom:6px;">' + tblEsc(title || "กำลังประมวลผล") + '</div>' +
                   '<div id="fs-progress-sub" style="font-size:13px;color:#607d8b;margin-bottom:16px;">' + tblEsc(sub || "กรุณารอสักครู่ อย่าปิดหน้าต่างนี้") + '</div>' +
                   '<div style="height:12px;background:#eceff1;border-radius:7px;overflow:hidden;">' +
-                    '<div id="fs-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#42a5f5,#1565c0);transition:width .2s;"></div>' +
+                    '<div id="fs-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#69a3d8,#3a74ad);transition:width .2s;"></div>' +
                   '</div>' +
                   '<div id="fs-progress-text" style="margin-top:10px;font-size:14px;font-weight:700;color:#37474f;">0%</div>' +
                 '</div>';
@@ -2618,12 +3108,12 @@
         }
 
         async function addMissingSelected() {
-            if (window.tblBusy) return;
+            if (await tblBusyBlock()) return;
             var vns = Object.keys(window.tbl.selFix || {});
-            if (!vns.length) { alert('กรุณาเลือกวิสิตที่ต้องการเพิ่มข้อมูลก่อน'); return; }
+            if (!vns.length) { uiNotice(pickFirstMsg('fix')); return; }
 
             var fund = FUND_ENDPOINTS[window.currentFileView] || {};
-            if (!fund.fixEndpoint) { alert('เมนูนี้ไม่รองรับการเพิ่มข้อมูล'); return; }
+            if (!fund.fixEndpoint) { uiNotice('เมนูนี้ไม่รองรับการเพิ่มข้อมูล'); return; }
 
             // เมนูที่ให้เลือกรหัสเอง ส่งค่าที่เลือกไปด้วย และบอกไว้ในกล่องยืนยัน
             var choices = fundChoiceList(window.currentFileView).map(function (fc) {
@@ -2641,7 +3131,7 @@
                 });
                 if (!await fundFixPopup(fund, vns, picks)) return;
                 choices = picks.map(function (p) { return { key: p.key, label: p.label, value: p.value }; });
-            } else if (!confirm('ยืนยันเพิ่มข้อมูลที่ขาดลงฐานข้อมูลจริง' + String.fromCharCode(10) +
+            } else if (!await uiConfirm('ยืนยันเพิ่มข้อมูลที่ขาดลงฐานข้อมูลจริง' + String.fromCharCode(10) +
                          'จำนวน ' + vns.length + ' วิสิต' + String.fromCharCode(10) +
                          'เขียนลง: ' + (fund.fixNoun || '') + choiceLine + String.fromCharCode(10, 10) +
                          'ระบบจะเช็คซ้ำก่อนเพิ่มทุกรายการ ถ้ามีอยู่แล้วจะข้าม' + String.fromCharCode(10) +
@@ -2649,9 +3139,11 @@
 
             var cfg = getDatabaseConfig();
             var apiBase = (cfg.apiUrl ? cfg.apiUrl.replace(/\/$/, '') : window.location.origin);
-            window.tblBusy = true;
-            paintTable();                    // ปุ่มเปลี่ยนเป็น "กำลังทำงาน..." กดซ้ำไม่ได้
+            // ต้องอยู่ใน try เท่านั้น ถ้า paintTable() พังตรงนี้แล้วอยู่นอก try
+            // finally จะไม่ทำงาน ธงจะค้าง แล้วปุ่มทั้งหน้าจะกดไม่ได้อีกเลยจนกว่าจะรีเฟรช
             try {
+                tblBusyStart();
+                paintTable();                // ปุ่มเปลี่ยนเป็น "กำลังทำงาน..." กดซ้ำไม่ได้
                 var payload = {
                     host: cfg.host, port: cfg.port, database: cfg.database,
                     user: cfg.user, password: cfg.password, type: cfg.type, vns: vns,
@@ -2667,7 +3159,7 @@
                              String.fromCharCode(10) + 'ข้ามเพราะมีอยู่แล้ว ' + d.skipped + ' รายการ';
                     if (d.failed) m2 += String.fromCharCode(10) + '❌ ไม่สำเร็จ ' + d.failed + ' วิสิต:' +
                                         String.fromCharCode(10) + d.errors.join(String.fromCharCode(10));
-                    alert(m2);
+                    await uiNotice(m2, 'ผลการเพิ่มข้อมูล');
                     searchData();
                     return;
                 }
@@ -2684,12 +3176,12 @@
                 msg += fsSummarize(d.results, 'skip',  'ℹ️ เหตุผลที่ข้าม');
                 if (d.failed) msg += String.fromCharCode(10) + '❌ ไม่สำเร็จ ' + d.failed + ' วิสิต:' +
                                      String.fromCharCode(10) + d.errors.join(String.fromCharCode(10));
-                alert(msg);
+                await uiNotice(msg, 'ผลการทำงาน');
                 searchData();   // โหลดใหม่ให้เห็นผล
             } catch (e) {
-                alert('❌ ' + e.message);
+                await uiNotice('❌ ' + e.message, 'ทำงานไม่สำเร็จ');
             } finally {
-                window.tblBusy = false;
+                tblBusyEnd();
                 if (window.tbl && window.tbl.rows) paintTable();
             }
         }
@@ -2698,24 +3190,25 @@
         // ใช้รายการที่ติ๊กไว้ในคอลัมน์ "เพิ่ม" ชุดเดียวกัน เพราะเป็นทางเลือกของข้อเดียวกัน
         // ฝั่ง server จะประเมินใหม่เอง วิสิตที่ข้อมูลครบแล้วจะไม่ถูกถอดค่าใช้จ่าย
         async function fixAltSelected() {
-            if (window.tblBusy) return;
+            if (await tblBusyBlock()) return;
             var vns = Object.keys(window.tbl.selFix || {});
-            if (!vns.length) { alert('กรุณาเลือกวิสิตก่อน (ติ๊กที่คอลัมน์ เพิ่ม)'); return; }
+            if (!vns.length) { uiNotice(pickFirstMsg('fix')); return; }
 
             var fund = FUND_ENDPOINTS[window.currentFileView] || {};
             var alt = fund.fixAlt;
-            if (!alt) { alert('เมนูนี้ไม่มีตัวเลือกนี้'); return; }
+            if (!alt) { uiNotice('เมนูนี้ไม่มีตัวเลือกนี้'); return; }
 
-            if (!confirm('ยืนยันลบ ' + alt.noun + ' ออกจากฐานข้อมูลจริง' + String.fromCharCode(10) +
+            if (!await uiConfirm('ยืนยันลบ ' + alt.noun + ' ออกจากฐานข้อมูลจริง' + String.fromCharCode(10) +
                          'จำนวน ' + vns.length + ' วิสิต' + String.fromCharCode(10, 10) +
                          'ระบบจะตรวจซ้ำก่อนลบ วิสิตที่ข้อมูลครบแล้วจะข้ามไป' + String.fromCharCode(10) +
                          'รายการที่ลบแล้วจะย้อนกลับเองไม่ได้')) return;
 
             var cfg = getDatabaseConfig();
             var apiBase = (cfg.apiUrl ? cfg.apiUrl.replace(/\/$/, '') : window.location.origin);
-            window.tblBusy = true;
-            paintTable();
+            // ต้องอยู่ใน try ด้วยเหตุผลเดียวกับปุ่มเพิ่มข้อมูล
             try {
+                tblBusyStart();
+                paintTable();
                 var d = await fsPostInChunks(alt.endpoint.indexOf('http') === 0 ? alt.endpoint : apiBase + alt.endpoint, {
                         host: cfg.host, port: cfg.port, database: cfg.database,
                         user: cfg.user, password: cfg.password, type: cfg.type,
@@ -2726,12 +3219,12 @@
                 if (d.skipped) msg += String.fromCharCode(10) + 'ข้าม ' + d.skipped + ' วิสิต (ข้อมูลครบแล้ว)';
                 if (d.failed)  msg += String.fromCharCode(10) + '❌ ไม่สำเร็จ ' + d.failed + ' วิสิต:' +
                                       String.fromCharCode(10) + d.errors.join(String.fromCharCode(10));
-                alert(msg);
+                await uiNotice(msg, 'ผลการทำงาน');
                 searchData();
             } catch (e) {
-                alert('❌ ' + e.message);
+                await uiNotice('❌ ' + e.message, 'ทำงานไม่สำเร็จ');
             } finally {
-                window.tblBusy = false;
+                tblBusyEnd();
                 if (window.tbl && window.tbl.rows) paintTable();
             }
         }
@@ -2744,46 +3237,74 @@
             var ex = fund && fund.fixExtra;
             if (!ex) return '';
             var cur = window.fundExtraVal || '';
+            var useVisit = !!window.fundExtraUseVisit;
             return '<label style="display:inline-flex; align-items:center; gap:7px; font-size:12px; color:#8d6e63;">' +
                    tblEsc(ex.label) +
                    '<input type="date" id="fund-extra-val" value="' + tblEsc(cur) + '"' +
+                   (useVisit ? ' disabled' : '') +
                    ' onchange="window.fundExtraVal = this.value;"' +
-                   ' style="padding:5px 8px; border:1px solid #ffcdd2; border-radius:7px; font-size:12px;"></label>' +
+                   ' style="padding:5px 8px; border:1px solid #ffcdd2; border-radius:7px; font-size:12px;' +
+                   (useVisit ? ' opacity:.45;' : '') + '"></label>' +
+                   // ติ๊กแล้วไม่ต้องกรอกวันที่ ระบบจะใช้วันที่รับบริการของแต่ละวิสิตเอง
+                   '<label title="ใช้วันที่รับบริการของแต่ละวิสิตเป็น LMP แทนการกรอกวันที่เดียวใช้กับทุกวิสิต"' +
+                   ' style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#00695c; cursor:pointer;">' +
+                   '<input type="checkbox" id="fund-extra-usevisit"' + (useVisit ? ' checked' : '') +
+                   ' onchange="fundExtraUseVisitSet(this.checked)"> ใช้วันที่รับบริการ</label>' +
                    '<button onclick="fixExtraSelected()"' + (window.tblBusy ? ' disabled' : '') +
                    ' style="padding:8px 16px; background:' + (window.tblBusy ? '#bcaaa4' : '#00695c') + '; color:white; border:none;' +
                    ' border-radius:8px; font-size:13px; font-weight:600; cursor:' + (window.tblBusy ? 'wait' : 'pointer') + ';">' +
                    (window.tblBusy ? '⏳ กำลังทำงาน...' : tblEsc(ex.button)) + '</button>';
         }
 
+        // ติ๊ก/เอาติ๊กออก "ใช้วันที่รับบริการ"
+        // ไม่วาดตารางใหม่ทั้งหน้า แค่ปิด/เปิดช่องกรอกวันที่ให้เห็นว่าตอนนี้ใช้อันไหน
+        function fundExtraUseVisitSet(on) {
+            window.fundExtraUseVisit = !!on;
+            var box = document.getElementById('fund-extra-val');
+            if (box) {
+                box.disabled = !!on;
+                box.style.opacity = on ? '.45' : '';
+            }
+        }
+
         async function fixExtraSelected() {
-            if (window.tblBusy) return;
+            if (await tblBusyBlock()) return;
             var vns = Object.keys(window.tbl.selFix || {});
-            if (!vns.length) { alert('กรุณาเลือกวิสิตก่อน (ติ๊กที่คอลัมน์ เพิ่ม)'); return; }
+            if (!vns.length) { uiNotice(pickFirstMsg('fix')); return; }
 
             var fund = FUND_ENDPOINTS[window.currentFileView] || {};
             var ex = fund.fixExtra;
-            if (!ex) { alert('เมนูนี้ไม่มีตัวเลือกนี้'); return; }
+            if (!ex) { uiNotice('เมนูนี้ไม่มีตัวเลือกนี้'); return; }
+
+            var cb = document.getElementById('fund-extra-usevisit');
+            var useVisit = cb ? cb.checked : !!window.fundExtraUseVisit;
+            window.fundExtraUseVisit = useVisit;
 
             var box = document.getElementById('fund-extra-val');
             var val = box ? box.value : (window.fundExtraVal || '');
-            if (!val) { alert('กรุณาระบุ ' + ex.noun + ' ก่อน'); return; }
-            window.fundExtraVal = val;
+            if (!useVisit) {
+                if (!val) { uiNotice('กรุณาระบุ ' + ex.noun + ' ก่อน หรือติ๊ก "ใช้วันที่รับบริการ"'); return; }
+                window.fundExtraVal = val;
+            }
+            var what = useVisit ? 'วันที่รับบริการของแต่ละวิสิต' : val;
 
-            if (!confirm('ยืนยันบันทึก ' + ex.noun + ' = ' + val + ' ลงฐานข้อมูลจริง' + String.fromCharCode(10) +
+            if (!await uiConfirm('ยืนยันบันทึก ' + ex.noun + ' = ' + what + ' ลงฐานข้อมูลจริง' + String.fromCharCode(10) +
                          'จำนวน ' + vns.length + ' วิสิต' + String.fromCharCode(10, 10) +
                          'ค่าที่บันทึกแล้วจะย้อนกลับเองไม่ได้')) return;
 
             var cfg = getDatabaseConfig();
             var apiBase = (cfg.apiUrl ? cfg.apiUrl.replace(/\/$/, '') : window.location.origin);
-            window.tblBusy = true;
-            paintTable();
+            // ต้องอยู่ใน try ด้วยเหตุผลเดียวกับปุ่มเพิ่มข้อมูล
             try {
+                tblBusyStart();
+                paintTable();
                 var payload = {
                     host: cfg.host, port: cfg.port, database: cfg.database,
                     user: cfg.user, password: cfg.password, type: cfg.type,
                     sub: fund.sub || null
                 };
-                payload[ex.key] = val;
+                payload[ex.key] = useVisit ? '' : val;
+                payload.useVisitDate = useVisit;
 
                 var d = await fsPostInChunks(apiBase + ex.endpoint, payload, vns,
                                              'กำลังบันทึก ' + ex.noun);
@@ -2792,12 +3313,12 @@
                 msg += fsSummarize(d.results, 'skip', 'ℹ️ เหตุผลที่ข้าม');
                 if (d.failed) msg += String.fromCharCode(10) + '❌ ไม่สำเร็จ ' + d.failed + ' วิสิต:' +
                                      String.fromCharCode(10) + d.errors.join(String.fromCharCode(10));
-                alert(msg);
+                await uiNotice(msg, 'ผลการทำงาน');
                 searchData();
             } catch (e) {
-                alert('❌ ' + e.message);
+                await uiNotice('❌ ' + e.message, 'ทำงานไม่สำเร็จ');
             } finally {
-                window.tblBusy = false;
+                tblBusyEnd();
                 if (window.tbl && window.tbl.rows) paintTable();
             }
         }
@@ -2815,12 +3336,12 @@
         }
 
         async function cutWalkinSelected() {
-            if (window.tblBusy) return;
+            if (await tblBusyBlock()) return;
             var vns = Object.keys(window.tbl.selCut || {});
-            if (!vns.length) { alert('กรุณาเลือกวิสิตที่ต้องการตัดก่อน'); return; }
+            if (!vns.length) { uiNotice(pickFirstMsg('cut')); return; }
 
             var fund = FUND_ENDPOINTS[window.currentFileView] || {};
-            if (!fund.cutEndpoint) { alert('เมนูนี้ไม่รองรับการตัดรายการ'); return; }
+            if (!fund.cutEndpoint) { uiNotice('เมนูนี้ไม่รองรับการตัดรายการ'); return; }
 
             // เมนูที่ให้เลือกรหัสที่จะตัดเอง ส่งค่าที่เลือกไปด้วย และบอกไว้ในกล่องยืนยัน
             var cutPicks = fundChoiceList(window.currentFileView, 'cut').map(function (fc) {
@@ -2830,14 +3351,14 @@
                 return '\n' + c.label + ' ' + c.value;
             }).join('');
 
-            if (!confirm('ยืนยันลบรายการค่าใช้จ่าย: ' + (fund.cutNoun || '') + '\n' +
+            if (!await uiConfirm('ยืนยันลบรายการค่าใช้จ่าย: ' + (fund.cutNoun || '') + '\n' +
                          'จำนวน ' + vns.length + ' วิสิต ออกจากตาราง opitemrece' + cutLine + '\n\n' +
                          'การลบนี้ย้อนกลับไม่ได้')) return;
 
             var cfg = getDatabaseConfig();
             var apiBase = (cfg.apiUrl ? cfg.apiUrl.replace(/\/$/, '') : window.location.origin);
             try {
-                window.tblBusy = true;
+                tblBusyStart();
                 paintTable();
                 var cutPayload = {
                     host: cfg.host, port: cfg.port, database: cfg.database,
@@ -2852,12 +3373,12 @@
                 cmsg += fsSummarize(d.results, 'removed', '✅ สิ่งที่ตัดออก');
                 cmsg += fsSummarize(d.results, 'skip',    'ℹ️ เหตุผลที่ข้าม');
                 if (d.failed) cmsg += '\nไม่สำเร็จ ' + d.failed + ' รายการ:\n' + d.errors.join('\n');
-                alert(cmsg);
+                await uiNotice(cmsg, 'ผลการตัดรายการ');
                 searchData();   // โหลดใหม่ให้เห็นผล
             } catch (e) {
-                alert('❌ ' + e.message);
+                await uiNotice('❌ ' + e.message, 'ทำงานไม่สำเร็จ');
             } finally {
-                window.tblBusy = false;
+                tblBusyEnd();
                 if (window.tbl && window.tbl.rows) paintTable();
             }
         }

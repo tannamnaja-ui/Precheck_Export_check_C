@@ -42,7 +42,7 @@
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             min-height: 100vh;
-            background: linear-gradient(135deg, #fce4ec 0%, #f8bbd0 50%, #f48fb1 100%);
+            background: linear-gradient(135deg, #f6fcfd 0%, #ddeff3 45%, #bfe0e8 100%);
             font-family: 'Segoe UI', Tahoma, sans-serif;
             display: flex;
             flex-direction: column;
@@ -59,11 +59,11 @@
         .topbar-title {
             font-size: 20px;
             font-weight: 700;
-            color: #880e4f;
+            color: #225a6b;
         }
         .btn-back {
             padding: 8px 22px;
-            background: linear-gradient(135deg, #f48fb1, #f06292);
+            background: linear-gradient(135deg, #66b0c3, #4ea3bb);
             color: white;
             border: none;
             border-radius: 20px;
@@ -74,7 +74,7 @@
             box-shadow: 0 3px 10px rgba(240,98,146,0.3);
         }
         .btn-back:hover {
-            background: linear-gradient(135deg, #f06292, #e91e63);
+            background: linear-gradient(135deg, #4ea3bb, #35869e);
             transform: translateY(-1px);
         }
         .center {
@@ -85,7 +85,7 @@
         }
         .placeholder-box {
             background: rgba(255,255,255,0.6);
-            border: 2px dashed #f48fb1;
+            border: 2px dashed #66b0c3;
             border-radius: 20px;
             padding: 60px 80px;
             text-align: center;
@@ -94,8 +94,44 @@
         .placeholder-text {
             font-size: 28px;
             font-weight: 700;
-            color: #880e4f;
+            color: #225a6b;
         }
+    
+        /* ============================================================
+           กรอบปุ่ม และเส้นขอบตัวอักษร — ชุดสีฟ้าพาสเทล
+           ปุ่มส่วนใหญ่กำหนด border:none ไว้ใน style="" ของตัวเอง
+           จึงต้องใช้ !important ถึงจะบังคับให้มีกรอบเหมือนกันทั้งระบบได้
+           ============================================================ */
+        button,
+        .btn,
+        .card-btn,
+        input[type="button"],
+        input[type="submit"] {
+            border: 1.5px solid rgba(38, 78, 120, .30) !important;
+            text-shadow: 0 1px 1.5px rgba(16, 46, 74, .30);
+        }
+
+        /* ปุ่มที่จางมากอยู่แล้ว ขอกรอบเข้มขึ้นอีกนิดจะได้ไม่จมไปกับพื้น */
+        button:hover,
+        .btn:hover,
+        .card-btn:hover {
+            border-color: rgba(38, 78, 120, .48) !important;
+        }
+
+        /* ปุ่มที่ถูกปิดใช้งาน ไม่ต้องเน้นกรอบ */
+        button:disabled,
+        .btn:disabled {
+            border-color: rgba(38, 78, 120, .16) !important;
+            text-shadow: none;
+        }
+
+        /* ช่องติ๊กกับปุ่มวิทยุ ไม่ใช่ปุ่มกด ไม่ต้องมีกรอบหนา */
+        input[type="checkbox"],
+        input[type="radio"] {
+            border: none !important;
+            text-shadow: none;
+        }
+
     </style>
 </head>
 <body>

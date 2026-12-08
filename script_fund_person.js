@@ -475,9 +475,9 @@
     }
 
     function btnStyle(active) {
-        return 'padding:8px 14px; border:2px solid #e3f2fd; border-radius:6px; background:' +
-            (active ? 'linear-gradient(135deg,#42a5f5 0%,#2196f3 100%)' : 'white') +
-            '; color:' + (active ? 'white' : '#1565c0') + '; cursor:pointer; font-weight:600;';
+        return 'padding:8px 14px; border:2px solid #e9f3fb; border-radius:6px; background:' +
+            (active ? 'linear-gradient(135deg,#69a3d8 0%,#4e8cc6 100%)' : 'white') +
+            '; color:' + (active ? 'white' : '#3a74ad') + '; cursor:pointer; font-weight:600;';
     }
 
     function render() {
@@ -503,7 +503,7 @@
 
         var html = '' +
             '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:15px;">' +
-              '<h3 style="color:#1565c0; margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">' +
+              '<h3 style="color:#3a74ad; margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">' +
                  '<span>👤 ตรวจสอบรายคน (' + total.toLocaleString() +
                  (filtering ? ' / ทั้งหมด ' + PC.persons.length.toLocaleString() : '') + ' ' + esc(PC.cfg.idLabel) + ')</span>' +
                  (filtering ? '<span style="background:#c62828; color:#fff; border-radius:12px; padding:3px 12px; font-size:13px; font-weight:700;">🔴 กรองเฉพาะที่ต้องแก้ไข</span>' : '') +
@@ -511,7 +511,7 @@
               '<div style="display:flex; gap:10px; align-items:center;">' +
                 '<button onclick="PersonCheck.exportExcel()" style="padding:8px 16px; background:linear-gradient(135deg,#43a047,#2e7d32); color:white; border:none; border-radius:8px; cursor:pointer; font-size:14px; font-weight:600; white-space:nowrap;">📥 Export Excel</button>' +
                 '<label style="color:#546e7a; font-size:14px; font-weight:600;">แสดง:</label>' +
-                '<select style="padding:8px 12px; border:2px solid #e3f2fd; border-radius:8px; font-size:14px; cursor:pointer;" onchange="PersonCheck.changeRowsPerPage(this.value)">' +
+                '<select style="padding:8px 12px; border:2px solid #e9f3fb; border-radius:8px; font-size:14px; cursor:pointer;" onchange="PersonCheck.changeRowsPerPage(this.value)">' +
                   [20, 50, 100, 200, 500, 1000].map(function (n) {
                       return '<option value="' + n + '"' + (PC.rowsPerPage === n ? ' selected' : '') + '>' + n + '</option>';
                   }).join('') +
@@ -523,10 +523,10 @@
         // สรุปว่าแต่ละแฟ้มดึงมาได้กี่แถว จะได้เห็นทันทีว่าข้อมูลมาไหม ไม่ต้องเดา
         var counts = PC.cfg.files.map(function (f) {
             var n = (PC.raw[f.key] || []).length;
-            var col = n ? '#1565c0' : '#b0bec5';
+            var col = n ? '#3a74ad' : '#b0bec5';
             return '<span style="color:' + col + ';">' + esc(f.label) + ' ' + n + '</span>';
         }).join(' <span style="color:#cfd8dc;">·</span> ');
-        html += '<div style="margin-bottom:14px; padding:8px 12px; background:#f5f9ff; border:1px solid #e3f2fd; border-radius:8px; font-size:12px; line-height:1.9;">' +
+        html += '<div style="margin-bottom:14px; padding:8px 12px; background:#f7fbff; border:1px solid #e9f3fb; border-radius:8px; font-size:12px; line-height:1.9;">' +
                 '<b style="color:#546e7a;">ดึงข้อมูลได้:</b> ' + counts + '</div>';
 
         if (PC.failed.length) {
@@ -539,12 +539,12 @@
         var hasAction = typeof PC.cfg.rowActions === 'function';
 
         html += '<div id="pc-scroll" style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">' +
-                '<thead><tr style="background:linear-gradient(135deg,#42a5f5 0%,#2196f3 100%); color:white;">' +
+                '<thead><tr style="background:linear-gradient(135deg,#69a3d8 0%,#4e8cc6 100%); color:white;">' +
                 th('ลำดับ') + (hasAction ? th('จัดการ') : '') + th('HN') + th(PC.cfg.idLabel) + th('ชื่อ-สกุล') + th('วันที่');
 
         PC.columns.forEach(function (c) {
             html += '<th title="' + esc(fieldTooltip(c)) +
-                    '" style="padding:10px 8px; border:1px solid #e3f2fd; white-space:nowrap;">' + esc(c.label) + '</th>';
+                    '" style="padding:10px 8px; border:1px solid #e9f3fb; white-space:nowrap;">' + esc(c.label) + '</th>';
         });
 
         html += '<th style="padding:10px 8px; border:1px solid #ef9a9a; white-space:nowrap; background:#c62828;">แฟ้มที่ต้องแก้ไข</th>' +
@@ -558,7 +558,7 @@
 
         pageData.forEach(function (p, i) {
             var n = start + i + 1;
-            var bg = n % 2 === 0 ? '#f5f9ff' : 'white';
+            var bg = n % 2 === 0 ? '#f7fbff' : 'white';
             html += '<tr style="background:' + bg + '; cursor:pointer;" title="คลิกเพื่อดูรายละเอียดรายแฟ้ม" onclick="PersonCheck.openDetail(\'' + esc(p.id).replace(/'/g, '') + '\')">' +
                 td(n, 'text-align:center;') +
                 (hasAction ? actionCell(p) : '') +
@@ -569,23 +569,23 @@
 
             PC.columns.forEach(function (c) {
                 var cell = cellFor(p, c);
-                if (!cell.present) { html += '<td style="padding:8px; border:1px solid #e3f2fd; color:#b0bec5; text-align:center;">–</td>'; return; }
+                if (!cell.present) { html += '<td style="padding:8px; border:1px solid #e9f3fb; color:#b0bec5; text-align:center;">–</td>'; return; }
                 var text = cell.vals.length === 0 ? '-'
                          : cell.vals.length === 1 ? cell.vals[0]
                          : cell.vals[0] + ' (+' + (cell.vals.length - 1) + ')';
-                var style = 'padding:8px; border:1px solid #e3f2fd; white-space:nowrap;';
+                var style = 'padding:8px; border:1px solid #e9f3fb; white-space:nowrap;';
                 if (cell.bad) style += ' background:#f44336; color:white; font-weight:600;';
                 html += '<td title="' + esc(fieldTooltip(c) + (cell.vals.length ? '\nค่า: ' + cell.vals.join(' | ') : '')) + '" style="' + style + '">' + esc(text) + '</td>';
             });
 
             if (p.badFiles.length) {
-                html += '<td style="padding:8px; border:1px solid #e3f2fd; white-space:nowrap;">' +
+                html += '<td style="padding:8px; border:1px solid #e9f3fb; white-space:nowrap;">' +
                     p.badFiles.map(function (k) {
                         return '<span style="display:inline-block; margin:2px 3px; padding:3px 9px; background:#ffebee; color:#c62828; border:1px solid #ef9a9a; border-radius:12px; font-size:12px; font-weight:700;">' +
                                esc(fileLabel(k)) + '</span>';
                     }).join('') + '</td>';
             } else {
-                html += '<td style="padding:8px; border:1px solid #e3f2fd; text-align:center; color:#2e7d32; font-weight:700;">ผ่าน</td>';
+                html += '<td style="padding:8px; border:1px solid #e9f3fb; text-align:center; color:#2e7d32; font-weight:700;">ผ่าน</td>';
             }
             html += '</tr>';
 
@@ -640,14 +640,14 @@
 
     // กล่องที่กางออกมาเลื่อนได้ทั้งแนวนอนและแนวตั้งในตัวเอง แถบเลื่อนแนวนอนจึงอยู่ท้ายกล่องเสมอ
     var PC_CSS =
-        '.pc-detail{background:#e3f2fd;box-shadow:inset 0 0 0 1px #bbdefb;}' +
+        '.pc-detail{background:#e9f3fb;box-shadow:inset 0 0 0 1px #d8eaf7;}' +
         '.pc-detail-body{max-height:65vh;overflow:auto;padding-bottom:4px;' +
-            'scrollbar-color:#1565c0 #bbdefb;scrollbar-width:auto;}' +
+            'scrollbar-color:#3a74ad #d8eaf7;scrollbar-width:auto;}' +
         '.pc-detail-body::-webkit-scrollbar{height:20px;width:20px;}' +
-        '.pc-detail-body::-webkit-scrollbar-track{background:#bbdefb;border-radius:10px;}' +
-        '.pc-detail-body::-webkit-scrollbar-thumb{background:#1565c0;border-radius:10px;border:4px solid #bbdefb;}' +
-        '.pc-detail-body::-webkit-scrollbar-thumb:hover{background:#0d47a1;}' +
-        '.pc-detail-body::-webkit-scrollbar-corner{background:#bbdefb;}' +
+        '.pc-detail-body::-webkit-scrollbar-track{background:#d8eaf7;border-radius:10px;}' +
+        '.pc-detail-body::-webkit-scrollbar-thumb{background:#3a74ad;border-radius:10px;border:4px solid #d8eaf7;}' +
+        '.pc-detail-body::-webkit-scrollbar-thumb:hover{background:#2c5c8f;}' +
+        '.pc-detail-body::-webkit-scrollbar-corner{background:#d8eaf7;}' +
         '.pc-xscroll{overflow:visible;}' +
         '.pc-dtable{width:max-content;min-width:100%;border-collapse:collapse;font-size:12px;background:white;}' +
         '.pc-fix{padding:4px 6px;border:1px solid #cfe5fb;background:#f44336;white-space:nowrap;}' +
@@ -658,10 +658,10 @@
         '.pc-fix button:hover{background:#ffcdd2;}' +
         '.pc-modal-backdrop{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(10,35,55,0.55);' +
             'z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;}' +
-        '.pc-modal{background:#e3f2fd;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,0.35);' +
+        '.pc-modal{background:#e9f3fb;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,0.35);' +
             'width:96vw;max-width:1700px;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;}' +
         '.pc-modal-head{display:flex;align-items:center;justify-content:space-between;gap:16px;' +
-            'padding:14px 18px;background:linear-gradient(135deg,#1565c0,#2196f3);color:#ffffff;}' +
+            'padding:14px 18px;background:linear-gradient(135deg,#3a74ad,#4e8cc6);color:#ffffff;}' +
         '.pc-modal-close{background:rgba(255,255,255,0.18);color:#ffffff;border:none;border-radius:8px;' +
             'padding:7px 16px;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap;}' +
         '.pc-modal-close:hover{background:rgba(255,255,255,0.34);}' +
@@ -686,20 +686,20 @@
             try { h = PC.cfg.rowActions(e.file, e.row) || ''; } catch (err) { h = ''; }
             if (h && !seen[h]) { seen[h] = 1; parts.push(h); }
         });
-        return '<td onclick="event.stopPropagation()" style="padding:8px; border:1px solid #e3f2fd; white-space:nowrap;">' +
+        return '<td onclick="event.stopPropagation()" style="padding:8px; border:1px solid #e9f3fb; white-space:nowrap;">' +
                (parts.length ? parts.join('<div style="height:4px;"></div>') : '<span style="color:#b0bec5;">–</span>') + '</td>';
     }
 
     // คอลัมน์รหัส — ผู้ป่วยในให้เห็น AN ควบคู่กับ VN ของวิสิตเดียวกัน
     function idCell(p) {
         var main = (p.id.indexOf('HN-') === 0) ? '-' : p.id;
-        var an = p.an ? '<div style="font-size:11px; font-weight:600; color:#6a1b9a;">AN ' + esc(p.an) + '</div>' : '';
-        return '<td style="padding:8px; border:1px solid #e3f2fd; white-space:nowrap; font-weight:600;">' +
-               '<span style="color:#1565c0;">🔍</span> ' + esc(main) + an + '</td>';
+        var an = p.an ? '<div style="font-size:11px; font-weight:600; color:#3a74ad;">AN ' + esc(p.an) + '</div>' : '';
+        return '<td style="padding:8px; border:1px solid #e9f3fb; white-space:nowrap; font-weight:600;">' +
+               '<span style="color:#3a74ad;">🔍</span> ' + esc(main) + an + '</td>';
     }
 
-    function th(t) { return '<th style="padding:10px 8px; border:1px solid #e3f2fd; white-space:nowrap;">' + esc(t) + '</th>'; }
-    function td(t, extra) { return '<td style="padding:8px; border:1px solid #e3f2fd; ' + (extra || '') + '">' + esc(t) + '</td>'; }
+    function th(t) { return '<th style="padding:10px 8px; border:1px solid #e9f3fb; white-space:nowrap;">' + esc(t) + '</th>'; }
+    function td(t, extra) { return '<td style="padding:8px; border:1px solid #e9f3fb; ' + (extra || '') + '">' + esc(t) + '</td>'; }
 
     // เนื้อหารายละเอียดรายแฟ้มของคนหนึ่ง ใช้แสดงใน popup
     function detailInner(person) {
@@ -713,7 +713,7 @@
             if (!rows || !rows.length) return;
             var bad = rows.some(isBadRow);
             inner += '<div style="margin-bottom:14px;">' +
-                '<div style="font-weight:700; color:' + (bad ? '#c62828' : '#1565c0') + '; margin-bottom:6px;">' +
+                '<div style="font-weight:700; color:' + (bad ? '#c62828' : '#3a74ad') + '; margin-bottom:6px;">' +
                 (bad ? '🔴 ' : '✅ ') + esc(file.label) + ' <span style="font-weight:400; color:#78909c;">' + esc(file.code || '') + '</span>' +
                 ' <span style="font-weight:400; color:#78909c;">(' + rows.length + ' รายการ)</span></div>';
 
@@ -732,7 +732,7 @@
             var fmap = fieldMap(file.key);
             var hasAction = false;
             inner += '<div class="pc-xscroll"><table class="pc-dtable">' +
-                     '<thead><tr style="background:#e3f2fd; color:#0d47a1;">' +
+                     '<thead><tr style="background:#e9f3fb; color:#2c5c8f;">' +
                      cols.map(function (c) {
                          var ck = fmap.byValue[String(c).toLowerCase()];
                          var std = ck ? ck.slice(6) : '';
@@ -1145,9 +1145,9 @@
                 if (!label || !label.parentNode) return;
                 var wrap = document.createElement('label');
                 wrap.setAttribute('style', 'display:flex;align-items:center;gap:8px;cursor:pointer;' +
-                    'font-size:14px;color:#1565c0;font-weight:600;white-space:nowrap;');
+                    'font-size:14px;color:#3a74ad;font-weight:600;white-space:nowrap;');
                 wrap.innerHTML = '<input type="checkbox" id="pc-mode-file" ' +
-                    'style="width:16px;height:16px;cursor:pointer;accent-color:#1565c0;">ตรวจรายแฟ้ม (แบบเดิม)';
+                    'style="width:16px;height:16px;cursor:pointer;accent-color:#3a74ad;">ตรวจรายแฟ้ม (แบบเดิม)';
                 label.parentNode.insertBefore(wrap, label.nextSibling);
                 var cb = wrap.querySelector('#pc-mode-file');
                 cb.checked = (PC.mode === 'file');

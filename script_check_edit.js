@@ -272,7 +272,7 @@ function displayMenuContent(menuType) {
 
                 ${dashboardHTML}
 
-                <div class="alert-info" style="background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%); padding: 16px 20px; border-radius: 10px; margin: 15px 0; box-shadow: 0 2px 8px rgba(66, 165, 245, 0.15);">
+                <div class="alert-info" style="background: linear-gradient(135deg, #e9f3fb 0%, #d8eaf7 100%); padding: 16px 20px; border-radius: 10px; margin: 15px 0; box-shadow: 0 2px 8px rgba(66, 165, 245, 0.15);">
                     <strong>คำเตือน:</strong> ตรวจสอบรายการที่มีความเสี่ยงก่อนการส่งออก
                 </div>
 
@@ -319,7 +319,7 @@ function displayMenuContent(menuType) {
 
                 ${dashboardHTML}
 
-                <div class="alert-info" style="background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%); padding: 16px 20px; border-radius: 10px; margin: 15px 0; box-shadow: 0 2px 8px rgba(66, 165, 245, 0.15);">
+                <div class="alert-info" style="background: linear-gradient(135deg, #e9f3fb 0%, #d8eaf7 100%); padding: 16px 20px; border-radius: 10px; margin: 15px 0; box-shadow: 0 2px 8px rgba(66, 165, 245, 0.15);">
                     <strong>คำเตือน:</strong> ตรวจสอบรายการที่มีความเสี่ยงก่อนการส่งออก
                 </div>
 
@@ -370,7 +370,7 @@ function displayMenuContent(menuType) {
 
                 ${dashboardHTML}
 
-                <div class="alert-info" style="background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%); padding: 16px 20px; border-radius: 10px; margin: 15px 0; box-shadow: 0 2px 8px rgba(66, 165, 245, 0.15);">
+                <div class="alert-info" style="background: linear-gradient(135deg, #e9f3fb 0%, #d8eaf7 100%); padding: 16px 20px; border-radius: 10px; margin: 15px 0; box-shadow: 0 2px 8px rgba(66, 165, 245, 0.15);">
                     <strong>คำเตือน:</strong> ตรวจสอบรายการที่มีความเสี่ยงก่อนการส่งออก
                 </div>
 

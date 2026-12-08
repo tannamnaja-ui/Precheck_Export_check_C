@@ -162,17 +162,17 @@ function displayDataTable(records) {
     }
 
     let tableHTML = `
-        <h3 style="color: #1565c0; margin-bottom: 20px;">📊 รายการข้อมูล</h3>
+        <h3 style="color: #3a74ad; margin-bottom: 20px;">📊 รายการข้อมูล</h3>
         <div style="overflow-x: auto;">
             <table style="width: 100%; border-collapse: collapse;">
                 <thead>
-                    <tr style="background: linear-gradient(135deg, #42a5f5 0%, #2196f3 100%); color: white;">
-                        <th style="padding: 12px; text-align: left; border: 1px solid #e3f2fd;">ลำดับ</th>
-                        <th style="padding: 12px; text-align: left; border: 1px solid #e3f2fd;">HN</th>
-                        <th style="padding: 12px; text-align: left; border: 1px solid #e3f2fd;">ชื่อ-สกุล</th>
-                        <th style="padding: 12px; text-align: left; border: 1px solid #e3f2fd;">วันที่</th>
-                        <th style="padding: 12px; text-align: right; border: 1px solid #e3f2fd;">จำนวนเงิน</th>
-                        <th style="padding: 12px; text-align: center; border: 1px solid #e3f2fd;">สถานะ</th>
+                    <tr style="background: linear-gradient(135deg, #69a3d8 0%, #4e8cc6 100%); color: white;">
+                        <th style="padding: 12px; text-align: left; border: 1px solid #e9f3fb;">ลำดับ</th>
+                        <th style="padding: 12px; text-align: left; border: 1px solid #e9f3fb;">HN</th>
+                        <th style="padding: 12px; text-align: left; border: 1px solid #e9f3fb;">ชื่อ-สกุล</th>
+                        <th style="padding: 12px; text-align: left; border: 1px solid #e9f3fb;">วันที่</th>
+                        <th style="padding: 12px; text-align: right; border: 1px solid #e9f3fb;">จำนวนเงิน</th>
+                        <th style="padding: 12px; text-align: center; border: 1px solid #e9f3fb;">สถานะ</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -183,13 +183,13 @@ function displayDataTable(records) {
         const statusText = record.status === 'passed' ? '✅ ผ่าน' : '⚠️ ต้องแก้ไข';
 
         tableHTML += `
-            <tr style="background: ${index % 2 === 0 ? '#f5f9ff' : 'white'};">
-                <td style="padding: 10px; border: 1px solid #e3f2fd;">${index + 1}</td>
-                <td style="padding: 10px; border: 1px solid #e3f2fd;">${record.hn}</td>
-                <td style="padding: 10px; border: 1px solid #e3f2fd;">${record.name}</td>
-                <td style="padding: 10px; border: 1px solid #e3f2fd;">${record.date}</td>
-                <td style="padding: 10px; border: 1px solid #e3f2fd; text-align: right;">${record.amount}</td>
-                <td style="padding: 10px; border: 1px solid #e3f2fd; text-align: center;">
+            <tr style="background: ${index % 2 === 0 ? '#f7fbff' : 'white'};">
+                <td style="padding: 10px; border: 1px solid #e9f3fb;">${index + 1}</td>
+                <td style="padding: 10px; border: 1px solid #e9f3fb;">${record.hn}</td>
+                <td style="padding: 10px; border: 1px solid #e9f3fb;">${record.name}</td>
+                <td style="padding: 10px; border: 1px solid #e9f3fb;">${record.date}</td>
+                <td style="padding: 10px; border: 1px solid #e9f3fb; text-align: right;">${record.amount}</td>
+                <td style="padding: 10px; border: 1px solid #e9f3fb; text-align: center;">
                     <span style="color: ${statusColor}; font-weight: 600;">${statusText}</span>
                 </td>
             </tr>
