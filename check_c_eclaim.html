@@ -290,9 +290,9 @@
             <!-- Left Sidebar (20%) -->
             <div class="left-sidebar">
                 <div class="sidebar-title">📁 แฟ้มข้อมูล</div>
-                <div class="file-menu-item active">
-                    <div class="file-menu-item-title">ตรวจสอบทั้งหมด</div>
-                    <div class="file-menu-item-code">All Checks</div>
+                <div class="file-menu-item active" data-view="mergevn" onclick="ceSetView('mergevn')">
+                    <div class="file-menu-item-title">รวม VN</div>
+                    <div class="file-menu-item-code">HN เดียวกัน · วันเดียวกัน</div>
                 </div>
             </div>
 
@@ -315,8 +315,9 @@
             </div>
         </div>
 
-        <!-- Dashboard Statistics (4 boxes) -->
-        <div class="dashboard-stats" id="dashboard-stats">
+        <!-- การ์ดสถิติ 4 ช่อง เป็นของเมนูตรวจสอบทั้งหมดซึ่งเอาออกไปแล้ว
+             เมนูรวม VN มีแถบสรุปของตัวเอง จึงซ่อนไว้ตั้งแต่แรก -->
+        <div class="dashboard-stats" id="dashboard-stats" style="display:none;">
             <div class="stat-card total">
                 <div class="stat-icon">👥</div>
                 <div class="stat-label">ผู้รับบริการทั้งหมด</div>
@@ -357,6 +358,386 @@
     <script>
         // Set check type
         window.checkType = 'eclaim';
+
+        /* ==================================================================
+           เมนู "รวม VN"
+           ------------------------------------------------------------------
+           หา HN ที่มีหลาย VN ในวันเดียวกัน (วันเดียวกันเท่านั้น ไม่จับข้ามวัน
+           แม้จะเลือกช่วงหลายวัน) ตัดสิทธิ OFC/SSS/SSI ออกไม่นำมาแสดงและไม่แตะ
+           ขั้นตอน: ค้นหา -> ติ๊กกลุ่ม -> ดูรายละเอียดที่จะรวม -> ยืนยัน -> รวมจริง
+           ================================================================== */
+        // หน้านี้เหลือเมนูเดียวแล้ว (เมนูตรวจสอบทั้งหมดถูกเอาออก)
+        window.ceView = 'mergevn';
+
+        function ceEsc(v) {
+            if (v === null || v === undefined) return '';
+            return String(v).replace(/[&<>"]/g, function (c) {
+                return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+            });
+        }
+
+        function ceSetView(v) {
+            window.ceView = v;
+            document.querySelectorAll('.left-sidebar .file-menu-item').forEach(function (el) {
+                el.classList.toggle('active', el.getAttribute('data-view') === v);
+            });
+            // การ์ดสถิติ 4 ช่องเป็นของหน้าตรวจสอบ ไม่ตรงกับเมนูรวม VN จึงซ่อนไว้
+            var st = document.getElementById('dashboard-stats');
+            if (st) st.style.display = (v === 'mergevn') ? 'none' : '';
+
+            // วันที่ถูกตั้งเป็นวันปัจจุบันไว้ให้แล้ว กดเมนูมาก็ค้นหาให้เลย ไม่ต้องกดซ้ำ
+            var df = document.getElementById('dateFrom');
+            var dt = document.getElementById('dateTo');
+            if (v === 'mergevn' && df && dt && df.value && dt.value) {
+                ceSearchMergeVn();
+                return;
+            }
+            document.getElementById('content-area').innerHTML =
+                '<div class="welcome-message"><h2>เลือกช่วงวันที่</h2>' +
+                '<p>กรุณาเลือกช่วงวันที่แล้วคลิก "🔍 ค้นหา" เพื่อแสดงข้อมูล</p></div>';
+        }
+
+        // เปิดหน้ามาก็ค้นหาให้เลย
+        // ต้องผูกที่ window ให้ตรงกับ script_check_c_detail.js ที่เป็นคนใส่วันที่ดีฟอลต์
+        // เพราะ DOMContentLoaded ยิงที่ document ก่อนแล้วค่อยลอยขึ้น window
+        // ถ้าผูกที่ document ของเราจะทำงานก่อน ตอนนั้นช่องวันที่ยังว่างอยู่
+        window.addEventListener('DOMContentLoaded', function () {
+            if (typeof isDatabaseConnected === 'function' && !isDatabaseConnected()) return;
+            ceSetView('mergevn');
+        });
+
+        // ครอบ searchData เดิมไว้ ถ้าอยู่ที่เมนูรวม VN ให้ไปใช้ของตัวเอง
+        var _ceOrigSearch = window.searchData;
+        window.searchData = function () {
+            if (window.ceView === 'mergevn') return ceSearchMergeVn();
+            return _ceOrigSearch.apply(this, arguments);
+        };
+
+        async function ceSearchMergeVn() {
+            var df = document.getElementById('dateFrom').value;
+            var dt = document.getElementById('dateTo').value;
+            var area = document.getElementById('content-area');
+            if (!df || !dt) { alert('กรุณาเลือกวันที่เริ่มต้นและวันที่สิ้นสุด'); return; }
+
+            var cfg = (typeof getDatabaseConfig === 'function') ? getDatabaseConfig() : null;
+            if (!cfg) { alert('⚠️ ไม่พบการเชื่อมต่อฐานข้อมูล'); return; }
+
+            area.innerHTML = '<div class="welcome-message"><h2>กำลังค้นหา...</h2>' +
+                             '<p>กำลังหา HN ที่มีหลาย VN ในวันเดียวกัน</p></div>';
+            try {
+                var base = cfg.apiUrl ? cfg.apiUrl.replace(/\/$/, '') : window.location.origin;
+                var res = await fetch(base + '/api/get-merge-vn-candidates', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        host: cfg.host, port: cfg.port, database: cfg.database,
+                        user: cfg.user, password: cfg.password, type: cfg.type,
+                        dateFrom: df, dateTo: dt
+                    })
+                });
+                var d = await res.json();
+                if (!d.success) {
+                    area.innerHTML = '<div class="welcome-message"><h2>เกิดข้อผิดพลาด</h2><p>' +
+                                     ceEsc(d.error) + '</p></div>';
+                    return;
+                }
+                ceRenderMergeVn(d);
+            } catch (e) {
+                area.innerHTML = '<div class="welcome-message"><h2>เชื่อมต่อ API ไม่ได้</h2><p>' +
+                                 ceEsc(e.message) + '</p></div>';
+            }
+        }
+
+        function ceRenderMergeVn(d) {
+            var area = document.getElementById('content-area');
+            var groups = d.groups || [];
+            if (!groups.length) {
+                area.innerHTML = '<div class="welcome-message"><h2>ไม่พบข้อมูล</h2>' +
+                    '<p>ไม่มี HN ที่มีหลาย VN ในวันเดียวกันในช่วงวันที่ที่เลือก</p></div>';
+                return;
+            }
+
+            var h = '';
+
+            // ---- คำเตือน อยู่บนสุดก่อนทุกอย่าง ----
+            // งานนี้ลบวิสิตทิ้งจริงและย้อนกลับเองไม่ได้ จึงต้องเห็นก่อนเป็นอย่างแรก
+            h += '<div style="background:#ffebee; border:2px solid #ef5350; border-left:10px solid #c62828;' +
+                 ' border-radius:10px; padding:16px 20px; margin-bottom:16px;' +
+                 ' display:flex; align-items:center; gap:14px;">' +
+                 '<span style="font-size:32px; line-height:1;">⚠️</span>' +
+                 '<span style="font-size:20px; font-weight:800; color:#c62828; line-height:1.5;">' +
+                 'การรวม VN เมื่อรวมแล้วไม่สามารถนำกลับมาได้ กรุณาใช้อย่างระมัดระวัง' +
+                 '</span></div>';
+
+            // ---- แถบสรุป ----
+            h += '<div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px;">' +
+                 ceSum('กลุ่มที่รวมได้', d.count, '#3a74ad') +
+                 ceSum('วิสิตที่เกี่ยวข้อง', d.visitCount, '#3a74ad') +
+                 ceSum('กลุ่มที่มี ICD10 ซ้ำข้าม VN', d.dupGroupCount, '#e65100') +
+                 '</div>';
+
+            // ---- แถบเลือกและปุ่มรวม ----
+            window.ceGroups = groups;
+            window.ceSel = {};
+            h += '<div id="ce-bar" style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;' +
+                 ' background:#fff3e0; border:1px solid #ffcc80; border-radius:10px;' +
+                 ' padding:12px 16px; margin-bottom:16px;">' +
+                 '<label style="display:inline-flex; align-items:center; gap:7px; font-size:13px;' +
+                 ' color:#6d4c41; cursor:pointer;">' +
+                 '<input type="checkbox" onclick="ceToggleAll(this.checked)"> เลือกทั้งหมด</label>' +
+                 '<span id="ce-selcount" style="font-size:13px; color:#6d4c41;">เลือกไว้ <b>0</b> กลุ่ม</span>' +
+                 '<button onclick="ceMergeSelected()" style="padding:8px 18px; background:#e65100;' +
+                 ' color:white; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;">' +
+                 '🔗 รวม VN ที่เลือก</button>' +
+                 '<span style="font-size:12px; color:#8d6e63;">' +
+                 'กดแล้วจะแสดงรายละเอียดที่จะรวมให้ดูก่อน ค่อยยืนยันอีกที (ครั้งละไม่เกิน 20 กลุ่ม)</span>' +
+                 '</div>';
+
+            // ---- รายกลุ่ม ----
+            groups.forEach(function (g) {
+                var dup = (g.dupIcd10 || []);
+                h += '<div style="background:white; border:1px solid #e9f3fb; border-radius:12px;' +
+                     ' padding:14px 16px; margin-bottom:12px;">';
+                var gi = groups.indexOf(g);
+                h += '<div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:10px;">' +
+                     '<input type="checkbox" class="ce-gchk" data-i="' + gi + '"' +
+                     ' onchange="ceSelSet(' + gi + ', this.checked)">' +
+                     '<span style="font-size:15px; font-weight:700; color:#2c5c8f;">HN ' + ceEsc(g.hn) + '</span>' +
+                     '<span style="font-size:14px; color:#37474f;">' + ceEsc(g.ptname) + '</span>' +
+                     '<span style="font-size:13px; color:#607d8b;">วันที่รับบริการ ' + ceEsc(g.vstdate) + '</span>' +
+                     '<span style="font-size:12px; font-weight:700; color:#fff; background:#4784bd;' +
+                     ' border-radius:999px; padding:3px 11px;">' + g.vns.length + ' วิสิต</span>' +
+                     (dup.length
+                        ? '<span title="รหัสเหล่านี้อยู่ในมากกว่าหนึ่ง VN ถ้าย้ายมารวมกันจะชนกัน' +
+                          ' เพราะ ovstdiag ห้าม icd10 ซ้ำใน vn เดียวกัน"' +
+                          ' style="font-size:12px; font-weight:700; color:#e65100; background:#fff3e0;' +
+                          ' border:1px solid #ffcc80; border-radius:999px; padding:3px 11px; cursor:help;">' +
+                          '⚠️ ICD10 ซ้ำ: ' + ceEsc(dup.join(', ')) + '</span>'
+                        : '') +
+                     '</div>';
+
+                h += '<table style="width:100%; border-collapse:collapse; font-size:13px;">' +
+                     '<thead><tr style="background:#4e8cc6; color:white;">' +
+                     ['VN','เวลา','ห้องตรวจ','สิทธิ','ICD10','รายการค่าใช้จ่าย','AN','บทบาท']
+                       .map(function (c) { return '<th style="padding:7px 9px; text-align:left;">' + c + '</th>'; }).join('') +
+                     '</tr></thead><tbody>';
+                g.vns.forEach(function (v, i) {
+                    var bg = v.isFirst ? '#e8f5e9' : (i % 2 ? '#f7fbff' : 'white');
+                    var td = 'padding:7px 9px; border-bottom:1px solid #e9f3fb; background:' + bg + ';';
+                    h += '<tr>' +
+                         '<td style="' + td + ' font-weight:700;">' + ceEsc(v.vn) + '</td>' +
+                         '<td style="' + td + '">' + ceEsc(v.vsttime) + '</td>' +
+                         '<td style="' + td + '">' + ceEsc(v.dep) + '</td>' +
+                         '<td style="' + td + '">' + ceEsc(v.pttype) + '</td>' +
+                         '<td style="' + td + '">' + v.nDx + '</td>' +
+                         '<td style="' + td + '">' + v.nItem + '</td>' +
+                         '<td style="' + td + '">' + ceEsc(v.an) + '</td>' +
+                         (v.isFirst
+                            ? '<td style="' + td + ' color:#2e7d32; font-weight:700;">ปลายทาง — ' +
+                              (v.isHistoryRoom ? 'ห้องซักประวัติ' : 'มารับบริการก่อน') + '</td>'
+                            : '<td style="' + td + ' color:#8d6e63;">จะถูกรวมเข้าปลายทาง</td>') +
+                         '</tr>';
+                });
+                h += '</tbody></table></div>';
+            });
+
+            area.innerHTML = h;
+        }
+
+        // ---------- เลือกกลุ่ม ----------
+        function ceSelSet(i, on) {
+            if (on) window.ceSel[i] = true; else delete window.ceSel[i];
+            ceSelCount();
+        }
+        function ceToggleAll(on) {
+            window.ceSel = {};
+            document.querySelectorAll('.ce-gchk').forEach(function (el) {
+                el.checked = !!on;
+                if (on) window.ceSel[el.getAttribute('data-i')] = true;
+            });
+            ceSelCount();
+        }
+        function ceSelCount() {
+            var el = document.getElementById('ce-selcount');
+            if (el) el.innerHTML = 'เลือกไว้ <b>' + Object.keys(window.ceSel || {}).length + '</b> กลุ่ม';
+        }
+
+        // ---------- กล่อง "กำลังทำงาน" แบบไม่มีปุ่ม ----------
+        // ห้ามใช้ ceDialog กับการแจ้งว่ากำลังทำงาน เพราะ ceDialog รอจนกว่าคนจะกดปุ่ม
+        // งานจะไม่เริ่มจนกว่าจะมีคนมากด ทำให้ดูเหมือนระบบค้าง
+        // ตัวนี้ขึ้นเองและคืนฟังก์ชันไว้ให้ปิดเมื่อทำงานเสร็จ
+        function ceBusy(msg) {
+            var old = document.getElementById('ce-busy');
+            if (old) old.remove();
+            var w = document.createElement('div');
+            w.id = 'ce-busy';
+            w.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0;' +
+                ' background:rgba(38,50,56,.45); display:flex; align-items:center;' +
+                ' justify-content:center; z-index:99998;';
+            w.innerHTML = '<div style="background:#fff; border-radius:12px; padding:22px 32px;' +
+                ' font-size:15px; font-weight:600; color:#2c5c8f;' +
+                ' box-shadow:0 10px 30px rgba(0,0,0,.25);">⏳ ' + ceEsc(msg) + '</div>';
+            document.body.appendChild(w);
+            return function () {
+                var e = document.getElementById('ce-busy');
+                if (e) e.remove();
+            };
+        }
+
+        // ---------- กล่องข้อความ/ยืนยันที่วาดเองในหน้า ----------
+        function ceDialog(bodyHtml, o) {
+            o = o || {};
+            return new Promise(function (resolve) {
+                var old = document.getElementById('ce-dialog');
+                if (old) old.remove();
+                var w = document.createElement('div');
+                w.id = 'ce-dialog';
+                w.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0;' +
+                    ' background:rgba(38,50,56,.45); display:flex; align-items:center;' +
+                    ' justify-content:center; z-index:99999; padding:20px;';
+                w.innerHTML = '<div style="background:#fff; border-radius:14px; max-width:860px;' +
+                    ' width:100%; max-height:84vh; display:flex; flex-direction:column;">' +
+                    '<div style="padding:14px 20px; border-bottom:1px solid #eceff1; font-weight:700;' +
+                    ' color:#e65100;">' + ceEsc(o.title || 'ยืนยัน') + '</div>' +
+                    '<div style="padding:16px 20px; overflow:auto; font-size:13px; color:#37474f;">' +
+                    bodyHtml + '</div>' +
+                    '<div style="padding:12px 20px; border-top:1px solid #eceff1; display:flex;' +
+                    ' gap:10px; justify-content:flex-end;">' +
+                    (o.cancel
+                       ? '<button data-a="c" style="padding:8px 18px; border:1px solid #b0bec5;' +
+                         ' background:#fff; color:#455a64; border-radius:8px; font-size:13px;' +
+                         ' font-weight:600; cursor:pointer;">' + ceEsc(o.cancel) + '</button>' : '') +
+                    '<button data-a="o" style="padding:8px 18px; background:#e65100; color:#fff;' +
+                    ' border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;">' +
+                    ceEsc(o.ok || 'ตกลง') + '</button></div></div>';
+                function done(v) { w.remove(); resolve(v); }
+                w.addEventListener('click', function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'o') done(true);
+                    else if (a === 'c') done(false);
+                });
+                document.body.appendChild(w);
+            });
+        }
+
+        // ---------- กดปุ่มรวม: ขอแผนมาแสดงก่อน แล้วค่อยยืนยัน ----------
+        async function ceMergeSelected() {
+            var idx = Object.keys(window.ceSel || {});
+            if (!idx.length) {
+                await ceDialog('<p>ยังไม่ได้เลือกกลุ่ม<br>ติ๊กช่องหน้ากลุ่มที่ต้องการรวมก่อน</p>',
+                               { title: 'แจ้งเตือน' });
+                return;
+            }
+            var picked = idx.map(function (i) { return window.ceGroups[i]; });
+            var cfg = getDatabaseConfig();
+            var base = cfg.apiUrl ? cfg.apiUrl.replace(/\/$/, '') : window.location.origin;
+            var body = {
+                host: cfg.host, port: cfg.port, database: cfg.database,
+                user: cfg.user, password: cfg.password, type: cfg.type,
+                groups: picked.map(function (g) { return { hn: g.hn, vstdate: g.vstdate }; })
+            };
+
+            // กล่องรอต้องไม่มีปุ่ม และต้องไม่ await
+            // ของเดิมใช้ ceDialog ที่รอจนกว่าคนจะกดปุ่ม งานเลยไม่เริ่มจนกว่าจะมีคนกด
+            var busy = ceBusy('กำลังตรวจสอบว่าจะย้ายอะไรบ้าง...');
+            var plan;
+            try {
+                var r = await fetch(base + '/api/get-merge-vn-plan', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                plan = await r.json();
+            } catch (e) {
+                busy();
+                await ceDialog('<p>เรียก API ไม่ได้: ' + ceEsc(e.message) + '</p>', { title: 'ผิดพลาด' });
+                return;
+            }
+            busy();
+            if (!plan.success) {
+                await ceDialog('<p>' + ceEsc(plan.error) + '</p>', { title: 'ผิดพลาด' });
+                return;
+            }
+
+            // ---- แสดงรายละเอียดที่จะรวม ----
+            var html = '<div style="background:#ffebee; border:1px solid #ffcdd2; border-radius:8px;' +
+                       ' padding:10px 14px; margin-bottom:14px; color:#c62828; line-height:1.7;">' +
+                       '<b>อ่านให้ครบก่อนกดยืนยัน</b><br>' +
+                       'ข้อมูลจะถูกย้ายไปรวมที่ VN แรก · VN ที่เหลือจะถูกลบออกจาก ovst ' +
+                       'และบันทึกลง ovst_cancel · แถวที่ชนกับปลายทางจะถูกทิ้ง<br>' +
+                       '<b>ทำแล้วย้อนกลับเองไม่ได้</b></div>';
+            plan.plans.forEach(function (p) {
+                html += '<div style="border:1px solid #e9f3fb; border-radius:10px; padding:12px 14px;' +
+                        ' margin-bottom:10px;">' +
+                        '<div style="font-weight:700; color:#2c5c8f; margin-bottom:6px;">HN ' + ceEsc(p.hn) +
+                        ' · ' + ceEsc(p.vstdate) + '</div>';
+                if (p.error) {
+                    html += '<div style="color:#c62828;">' + ceEsc(p.error) + '</div></div>';
+                    return;
+                }
+                html += '<div style="margin-bottom:8px;">รวมเข้า <b>' + ceEsc(p.target) + '</b>' +
+                        ' · ยุบ ' + p.sources.length + ' VN (' + ceEsc(p.sources.join(', ')) + ')' +
+                        ' · ย้าย ' + p.moveRows.toLocaleString() + ' แถว' +
+                        ' · ทิ้ง ' + p.dropRows.toLocaleString() + ' แถว</div>';
+                html += '<table style="width:100%; border-collapse:collapse; font-size:12px;">' +
+                        '<tr style="background:#eef6fd;">' +
+                        '<th style="padding:5px 8px; text-align:left;">ตาราง</th>' +
+                        '<th style="padding:5px 8px; text-align:right;">ย้าย</th>' +
+                        '<th style="padding:5px 8px; text-align:right;">ทิ้ง</th>' +
+                        '<th style="padding:5px 8px; text-align:left;">หมายเหตุ</th></tr>';
+                p.tables.forEach(function (t) {
+                    html += '<tr>' +
+                            '<td style="padding:5px 8px; border-top:1px solid #f1f5f9;">' + ceEsc(t.tbl) + '</td>' +
+                            '<td style="padding:5px 8px; border-top:1px solid #f1f5f9; text-align:right;">' +
+                            (t.insert ? ('+' + t.insert) : t.move) + '</td>' +
+                            '<td style="padding:5px 8px; border-top:1px solid #f1f5f9; text-align:right;' +
+                            (t.drop ? ' color:#c62828; font-weight:700;' : '') + '">' + t.drop + '</td>' +
+                            '<td style="padding:5px 8px; border-top:1px solid #f1f5f9; color:#78909c;">' +
+                            ceEsc(t.note || '') + '</td></tr>';
+                });
+                html += '</table></div>';
+            });
+
+            var okGo = await ceDialog(html, { title: 'ข้อมูลที่จะรวม — ตรวจก่อนยืนยัน',
+                                              ok: 'ยืนยันรวม VN', cancel: 'ยกเลิก' });
+            if (!okGo) return;
+
+            // ---- ทำจริง ----
+            var busy2 = ceBusy('กำลังรวม VN กรุณาอย่าปิดหน้านี้...');
+            try {
+                var r2 = await fetch(base + '/api/merge-vn', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                var d = await r2.json();
+                busy2();
+                if (!d.success) {
+                    await ceDialog('<p>' + ceEsc(d.error) + '</p>', { title: 'ทำงานไม่สำเร็จ' });
+                    return;
+                }
+                var m = '<p>รวมสำเร็จ <b>' + d.merged + '</b> กลุ่ม' +
+                        (d.failed ? ' · ไม่สำเร็จ <b style="color:#c62828">' + d.failed + '</b> กลุ่ม' : '') +
+                        '<br>ย้าย ' + Number(d.movedRows).toLocaleString() + ' แถว' +
+                        ' · ทิ้ง ' + Number(d.droppedRows).toLocaleString() + ' แถว' +
+                        '<br>ลบวิสิต ' + d.removedVisits + ' รายการ' +
+                        ' · บันทึกลง ovst_cancel ' + (d.cancelLogged || 0) + ' รายการ</p>';
+                if (d.errors && d.errors.length) {
+                    m += '<p style="color:#c62828;">' + d.errors.map(ceEsc).join('<br>') + '</p>';
+                }
+                await ceDialog(m, { title: 'ผลการรวม VN' });
+                ceSearchMergeVn();
+            } catch (e) {
+                await ceDialog('<p>' + ceEsc(e.message) + '</p>', { title: 'ทำงานไม่สำเร็จ' });
+            } finally {
+                busy2();   // ปิดกล่องรอให้แน่นอน ถึงจะพังกลางทางก็ไม่ค้าง
+            }
+        }
+
+        function ceSum(label, value, color) {
+            return '<div style="flex:1; min-width:170px; background:white; border:1px solid #e9f3fb;' +
+                   ' border-radius:12px; padding:12px 16px;">' +
+                   '<div style="font-size:12px; color:#78909c;">' + ceEsc(label) + '</div>' +
+                   '<div style="font-size:24px; font-weight:700; color:' + color + ';">' +
+                   Number(value || 0).toLocaleString() + '</div></div>';
+        }
     </script>
 </body>
 </html>

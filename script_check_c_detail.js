@@ -33,7 +33,11 @@ window.addEventListener('DOMContentLoaded', function() {
     console.log('✅ Database connected:', config.type.toUpperCase(), '-', config.host);
 
     // Set default dates (today)
-    const today = new Date().toISOString().split('T')[0];
+    // ห้ามใช้ toISOString เพราะมันคืนเวลา UTC ไทยเป็น UTC+7
+    // ช่วงเที่ยงคืนถึง 7 โมงเช้าจะได้เป็น "เมื่อวาน" ต้องประกอบจากเวลาเครื่องเอง
+    const _d = new Date();
+    const _p = n => String(n).padStart(2, '0');
+    const today = _d.getFullYear() + '-' + _p(_d.getMonth() + 1) + '-' + _p(_d.getDate());
     const dateFromInput = document.getElementById('dateFrom');
     const dateToInput = document.getElementById('dateTo');
 

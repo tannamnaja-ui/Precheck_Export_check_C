@@ -10896,6 +10896,490 @@ app.post('/api/get-kskdepartment-list', async (req, res) => {
     }
 });
 
+// ============================================================================
+// รวม VN — ขั้นค้นหา: หา HN ที่มีหลาย VN ในวันเดียวกัน
+// ----------------------------------------------------------------------------
+// endpoint นี้อ่านอย่างเดียว ไม่เขียนอะไรลงฐานข้อมูลเลย
+// เงื่อนไขการจับกลุ่ม: HN เดียวกัน และ ovst.vstdate วันเดียวกันเท่านั้น
+// เลือกช่วงวันที่กว้างแค่ไหนก็ได้ แต่จะไม่จับ VN ข้ามวันมารวมกัน
+//
+// คืน dupIcd10 มาด้วย = รหัส ICD10 ที่โผล่ในมากกว่าหนึ่ง VN ของกลุ่มนั้น
+// เพราะ ovstdiag มี unique index (icd10, vn) ถ้าย้ายมารวมใน VN เดียวจะชนกัน
+// ต้องให้คนตัดสินใจก่อนว่าจะเอาอันไหน ไม่ใช่ให้โปรแกรมเดาเอง
+// ============================================================================
+// สิทธิที่ไม่เอาเข้าการรวม VN — ไม่แสดงบนจอ และไม่ถูกแตะตอนรวมจริง
+const MV_SKIP_HIPDATA = "'OFC','SSS','SSI'";
+// เงื่อนไขเดียวกันนี้ต้องใส่ให้ครบทุกคิวรี่ที่เกี่ยวกับการรวม VN
+// alias = ชื่อย่อของตาราง ovst ในคิวรี่นั้น
+const mvSkipSql = (alias) =>
+    `NOT EXISTS (SELECT 1 FROM pttype pf WHERE pf.pttype = ${alias}.pttype
+                  AND pf.hipdata_code IN (${MV_SKIP_HIPDATA}))`;
+
+// ห้องที่ถือว่าเป็น "ห้องซักประวัติ" ให้ยึดเป็น VN ปลายทางเสมอ
+const MV_KEEP_ROOM = 'ซักประวัติ';
+// ลำดับการเลือกปลายทาง: ห้องซักประวัติมาก่อน แล้วค่อยดูว่าใครมารับบริการก่อน
+// ksk = ตาราง kskdepartment ที่ join เข้ามาด้วย depcode = ovst.main_dep
+const mvOrderSql = (o, ksk) =>
+    `CASE WHEN COALESCE(${ksk}.department, '') LIKE '%${MV_KEEP_ROOM}%' THEN 0 ELSE 1 END,
+     ${o}.vsttime, ${o}.vn`;
+
+// ค่าที่บันทึกลง ovst_cancel ตอนลบวิสิตต้นทาง
+const MV_CANCEL_STAFF  = 'eclaim';
+const MV_CANCEL_REASON = 'รวม vn ส่ง eclaim';
+
+// ---------------------------------------------------------------------------
+// ตัวช่วยของงานรวม VN
+// ---------------------------------------------------------------------------
+
+// หา VN ปลายทางและ VN ต้นทางของกลุ่ม (HN + วันที่รับบริการ)
+// ปลายทาง = มารับบริการก่อน (vsttime น้อยสุด) เวลาเท่ากันใช้เลข vn น้อยสุด
+async function mvGroupVns(cfg, hn, vstdate) {
+    const isPg = cfg.type === 'postgresql';
+    const P = (n) => isPg ? `$${n}` : '?';
+    const rows = await fsRun(cfg,
+        `SELECT o.vn, o.vsttime FROM ovst o
+           LEFT JOIN kskdepartment ksk ON ksk.depcode = o.main_dep
+          WHERE o.hn = ${P(1)} AND o.vstdate = ${P(2)}
+            AND ${mvSkipSql('o')}
+          ORDER BY ${mvOrderSql('o', 'ksk')}`, [hn, vstdate]);
+    const vns = rows.map(r => String(r.vn == null ? '' : r.vn)).filter(Boolean);
+    return { target: vns[0] || null, sources: vns.slice(1), all: vns };
+}
+
+// ตารางที่ต้องย้าย = มีคอลัมน์ vn และมีข้อมูลจริง (ไม่รวม ovst/ovstdiag ที่จัดการแยก)
+// พร้อมคีย์ของ unique index ที่มี vn อยู่ด้วย ใช้ดูว่าแถวไหนจะชนกับปลายทาง
+let _mvTableCache = null;
+async function mvTables(cfg) {
+    if (_mvTableCache) return _mvTableCache;
+    const list = await fsRun(cfg, `
+        SELECT s.relname AS tbl FROM pg_stat_user_tables s
+         WHERE s.n_live_tup > 0 AND EXISTS (
+           SELECT 1 FROM information_schema.columns c
+            WHERE c.table_schema = 'public' AND c.table_name = s.relname
+              AND c.column_name = 'vn')`, []);
+    // ovst/ovstdiag/ovst_cancel จัดการแยก ไม่เอามาเข้าลูปย้ายแบบทั่วไป
+    //   ovst        - ลบแถวต้นทางทิ้งท้ายสุด
+    //   ovstdiag    - มีกติกา diagtype ของตัวเอง
+    //   ovst_cancel - ไม่ได้ย้าย แต่ 'เพิ่ม' แถวของ VN ที่ถูกลบเข้าไปเป็นประวัติการยกเลิก
+    // ตารางสำรองที่ HOSxP ทิ้งไว้ (bak_1899_*) ไม่ย้ายให้
+    //   1. มันคือภาพข้อมูล ณ วันที่สำรองไว้ การไปแก้ vn ในนั้นทำให้ของสำรองเพี้ยน
+    //   2. รวมกัน 8.1 ล้านแถว และไม่มี index ที่ vn ทุกคำสั่งต้องสแกนทั้งตาราง
+    //      ทดสอบแล้วรวมกลุ่มเดียวใช้เวลาเกิน 10 นาที และถือ lock ตารางจริงไว้ตลอด
+    //      ซึ่งไปขวางเจ้าหน้าที่ที่กำลังใช้ HOSxP อยู่
+    // ถ้าต้องการให้ย้ายด้วยจริง ๆ ให้เอาเงื่อนไข bak_1899_ ออกจากบรรทัดล่าง
+    const names = list.map(r => String(r.tbl))
+        .filter(t => t !== 'ovst' && t !== 'ovstdiag' && t !== 'ovst_cancel')
+        .filter(t => t.indexOf('bak_1899_') !== 0);
+
+    const uq = await fsRun(cfg, `
+        SELECT t.relname AS tbl, array_agg(a.attname ORDER BY k.ord) AS cols
+          FROM pg_index idx
+          JOIN pg_class i ON i.oid = idx.indexrelid
+          JOIN pg_class t ON t.oid = idx.indrelid
+          JOIN unnest(idx.indkey) WITH ORDINALITY AS k(attnum, ord) ON true
+          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+         WHERE idx.indisunique AND t.relname = ANY($1::text[])
+         GROUP BY t.relname, i.relname
+        HAVING 'vn' = ANY(array_agg(a.attname))`, [names]);
+
+    const uqBy = {};
+    uq.forEach(r => {
+        // array_agg คืนมาเป็น array ของ JS ก็ได้ หรือเป็นข้อความ {a,b} ก็ได้
+        // แล้วแต่ไดรเวอร์/รุ่น จึงรองรับทั้งสองแบบ
+        const raw = r.cols;
+        const arr = Array.isArray(raw)
+            ? raw
+            : String(raw == null ? '' : raw).replace(/^\{|\}$/g, '').split(',');
+        const cols = arr.map(x => String(x).replace(/^"|"$/g, '').trim())
+                        .filter(c => c && c !== 'vn');
+        (uqBy[String(r.tbl)] = uqBy[String(r.tbl)] || []).push(cols);
+    });
+    _mvTableCache = names.map(t => ({ tbl: t, uniques: uqBy[t] || [] }));
+    return _mvTableCache;
+}
+
+// ถามครั้งเดียวว่าตารางไหนมีข้อมูลของ VN ชุดนี้บ้าง
+// รวบ ~195 คำสั่งให้เหลือคำสั่งเดียวด้วย UNION ALL
+// ตารางที่ไม่มีข้อมูลเลยก็ไม่ต้องไปแตะทั้งตอนวางแผนและตอนรวม
+// ใส่ค่าเป็นข้อความใน SQL อย่างปลอดภัย (ชื่อตารางมาจาก catalog อยู่แล้ว แต่กันไว้อีกชั้น)
+const mvLit = (v) => String(v).split("'").join("''");
+
+async function mvActiveTables(cfg, tables, vns) {
+    if (!tables.length || !vns.length) return [];
+    const lit = mvLit;
+    const parts = tables.map(t =>
+        `SELECT '${lit(t.tbl)}' AS tbl, COUNT(*)::int AS n` +
+        ` FROM ${mvQ(t.tbl)} WHERE vn = ANY($1::text[])`);
+    const rows = await fsRun(cfg, parts.join(' UNION ALL '), [vns]);
+    const live = {};
+    rows.forEach(r => { if (Number(r.n) > 0) live[String(r.tbl)] = Number(r.n); });
+    return tables.filter(t => live[t.tbl] !== undefined)
+                 .map(t => Object.assign({}, t, { rows: live[t.tbl] }));
+}
+
+// ชื่อตาราง/คอลัมน์มาจาก catalog ของฐานข้อมูลเอง ไม่ได้มาจากผู้ใช้
+// แต่ใส่เครื่องหมายคำพูดไว้กันชื่อแปลก ๆ และกัน SQL injection ไว้อีกชั้น
+const mvQ = (name) => '"' + String(name).replace(/"/g, '""') + '"';
+
+// ============================================================================
+// รวม VN — ขั้นวางแผน: บอกว่าจะย้ายอะไรบ้าง และจะทิ้งแถวไหนบ้าง
+// ----------------------------------------------------------------------------
+// อ่านอย่างเดียว ไม่เขียนอะไรทั้งสิ้น ใช้แสดงให้ดูก่อนกดยืนยัน
+// ============================================================================
+app.post('/api/get-merge-vn-plan', async (req, res) => {
+    try {
+        const cfg = req.body;
+        if (cfg.type !== 'postgresql') {
+            return res.json({ success: false, error: 'เมนูรวม VN รองรับเฉพาะ PostgreSQL' });
+        }
+        const groups = Array.isArray(cfg.groups) ? cfg.groups.slice(0, 20) : [];
+        if (!groups.length) return res.json({ success: false, error: 'ไม่มีกลุ่มที่เลือก' });
+
+        const tables = await mvTables(cfg);
+
+        // รวบ VN ต้นทางของทุกกลุ่มที่เลือก แล้วถามทีเดียวว่าแตะตารางไหนบ้าง
+        const allSources = [];
+        const vnByGroup = [];
+        for (const g of groups) {
+            const v = await mvGroupVns(cfg, g.hn, g.vstdate);
+            vnByGroup.push(v);
+            v.sources.forEach(x => allSources.push(x));
+        }
+        const active = await mvActiveTables(cfg, tables, allSources);
+
+        const out = [];
+        for (let gi = 0; gi < groups.length; gi++) {
+            const g = groups[gi];
+            const { target, sources } = vnByGroup[gi];
+            const item = { hn: g.hn, vstdate: g.vstdate, target, sources,
+                           tables: [], moveRows: 0, dropRows: 0, error: null };
+            if (!target || !sources.length) {
+                item.error = 'กลุ่มนี้ไม่มี VN ให้รวมแล้ว';
+                out.push(item); continue;
+            }
+
+            // ---- ovstdiag นับแยก เพราะมีกติกา diagtype ของตัวเอง ----
+            const dxMove = await fsRun(cfg,
+                `SELECT COUNT(*)::int n FROM ovstdiag WHERE vn = ANY($1::text[])
+                   AND icd10 NOT IN (SELECT icd10 FROM ovstdiag WHERE vn = $2)`, [sources, target]);
+            const dxDrop = await fsRun(cfg,
+                `SELECT COUNT(*)::int n FROM ovstdiag WHERE vn = ANY($1::text[])
+                   AND icd10 IN (SELECT icd10 FROM ovstdiag WHERE vn = $2)`, [sources, target]);
+            const dxM = Number(dxMove[0].n || 0), dxD = Number(dxDrop[0].n || 0);
+            if (dxM || dxD) {
+                item.tables.push({ tbl: 'ovstdiag', move: dxM, drop: dxD,
+                                   note: 'ของปลายทางเป็น diagtype 1 · ที่ย้ายมาเป็น diagtype 2' });
+                item.moveRows += dxM; item.dropRows += dxD;
+            }
+
+            // ---- ตารางอื่น (เฉพาะที่มีข้อมูลของกลุ่มที่เลือกเท่านั้น) ----
+            // รวบเป็น 2 คำสั่งต่อกลุ่ม (นับแถว / นับแถวที่จะชน) แทนการยิงทีละตาราง
+            // ไม่งั้น 20 กลุ่มจะกลายเป็นพันกว่าคำสั่ง ซึ่งช้าจนรอไม่ไหว
+            const cntRows = await fsRun(cfg, active.map(t =>
+                `SELECT '${mvLit(t.tbl)}' AS tbl, COUNT(*)::int AS n` +
+                ` FROM ${mvQ(t.tbl)} WHERE vn = ANY($1::text[])`).join(' UNION ALL '), [sources]);
+            const totalBy = {};
+            cntRows.forEach(r => { totalBy[String(r.tbl)] = Number(r.n || 0); });
+
+            // นับว่า "จะเหลือกี่แถว" ไม่ใช่นับแค่แถวที่ชนกับปลายทาง
+            // เพราะแถวของ VN ต้นทางหลายตัวอาจชนกันเองด้วย (กลุ่มที่มี 3 วิสิตขึ้นไป)
+            // นับจำนวนคีย์ที่ไม่ซ้ำ = จำนวนแถวที่จะรอดหลังรวม  ส่วนที่หายคือที่ถูกทิ้ง
+            const remainParts = [];
+            active.forEach(t => t.uniques.forEach(key => {
+                const on = key.length
+                    ? key.map(c => `b.${mvQ(c)} IS NOT DISTINCT FROM a.${mvQ(c)}`).join(' AND ')
+                    : 'true';
+                const keyList = key.length ? key.map(c => `a.${mvQ(c)}`).join(', ') : '1';
+                remainParts.push(
+                    `SELECT '${mvLit(t.tbl)}' AS tbl, COUNT(*)::int AS n FROM (` +
+                    `SELECT ${keyList} FROM ${mvQ(t.tbl)} a WHERE a.vn = ANY($1::text[])` +
+                    ` AND NOT EXISTS (SELECT 1 FROM ${mvQ(t.tbl)} b WHERE b.vn = $2 AND ${on})` +
+                    ` GROUP BY ${keyList}) z`);
+            }));
+            const remainBy = {};
+            if (remainParts.length) {
+                const rr = await fsRun(cfg, remainParts.join(' UNION ALL '), [sources, target]);
+                // ตารางหนึ่งอาจมี unique หลายชุด ตัวที่เข้มที่สุดคือตัวที่เหลือน้อยสุด
+                rr.forEach(r => {
+                    const k = String(r.tbl), n = Number(r.n || 0);
+                    if (!(k in remainBy) || n < remainBy[k]) remainBy[k] = n;
+                });
+            }
+
+            for (const t of active) {
+                const total = totalBy[t.tbl] || 0;
+                if (!total) continue;
+                // ตารางที่ไม่มี unique ที่เกี่ยวกับ vn ย้ายได้ทั้งหมด ไม่มีอะไรถูกทิ้ง
+                const remain = (t.tbl in remainBy) ? remainBy[t.tbl] : total;
+                const drop = Math.max(0, total - remain);
+                item.tables.push({ tbl: t.tbl, move: total - drop, drop: drop,
+                                   note: drop ? 'มีแถวของปลายทางอยู่แล้ว แถวที่ชนกันจะถูกทิ้ง' : '' });
+                item.moveRows += (total - drop); item.dropRows += drop;
+            }
+            item.tables.sort((a, b) => (b.move + b.drop) - (a.move + a.drop));
+            // บอกไว้ในแผนด้วยว่าจะบันทึกประวัติการยกเลิกให้ VN ต้นทางกี่รายการ
+            item.cancelLogged = sources.length;
+            item.tables.push({ tbl: 'ovst_cancel', move: 0, drop: 0, insert: sources.length,
+                               note: 'บันทึกประวัติยกเลิก "' + MV_CANCEL_REASON +
+                                     '" (ผู้ยกเลิก ' + MV_CANCEL_STAFF + ')' });
+            out.push(item);
+        }
+        res.json({ success: true, plans: out });
+    } catch (error) {
+        console.error('get-merge-vn-plan error:', error);
+        res.json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================================
+// รวม VN — ขั้นทำจริง (เขียนฐานข้อมูล ย้อนกลับเองไม่ได้)
+// ----------------------------------------------------------------------------
+// ทำทีละกลุ่มใน transaction ของตัวเอง กลุ่มไหนพัง rollback เฉพาะกลุ่มนั้น
+// ============================================================================
+app.post('/api/merge-vn', async (req, res) => {
+    const unlock = await fsLockWrites();
+    try {
+        const cfg = req.body;
+        if (cfg.type !== 'postgresql') {
+            return res.json({ success: false, error: 'เมนูรวม VN รองรับเฉพาะ PostgreSQL' });
+        }
+        const groups = Array.isArray(cfg.groups) ? cfg.groups.slice(0, 20) : [];
+        if (!groups.length) return res.json({ success: false, error: 'ไม่มีกลุ่มที่เลือก' });
+
+        const tables = await mvTables(cfg);
+
+        // หาตารางที่ต้องแตะจริงก่อน จะได้ไม่ต้องยิงคำสั่งเปล่า ~195 ตารางต่อกลุ่ม
+        const allSources = [];
+        for (const g of groups) {
+            const v = await mvGroupVns(cfg, g.hn, g.vstdate);
+            v.sources.forEach(x => allSources.push(x));
+        }
+        const active = await mvActiveTables(cfg, tables, allSources);
+
+        const { host, port, database, user, password } = cfg;
+        const conn = new PgClient({ host, port: parseInt(port), database, user, password,
+                                    connectionTimeoutMillis: 60000 });
+        await conn.connect();
+
+        let merged = 0, failed = 0, movedRows = 0, droppedRows = 0, removedVisits = 0, cancelLogged = 0;
+        const results = [], errors = [];
+        try {
+            for (const g of groups) {
+                const detail = { hn: g.hn, vstdate: g.vstdate, target: null, sources: [],
+                                 moved: 0, dropped: 0, dropDetail: [], error: null };
+                try {
+                    const r0 = await conn.query(
+                        `SELECT o.vn FROM ovst o
+                           LEFT JOIN kskdepartment ksk ON ksk.depcode = o.main_dep
+                          WHERE o.hn = $1 AND o.vstdate = $2
+                            AND ${mvSkipSql('o')}
+                          ORDER BY ${mvOrderSql('o', 'ksk')}`,
+                        [g.hn, g.vstdate]);
+                    const vns = r0.rows.map(x => String(x.vn));
+                    if (vns.length < 2) { detail.error = 'กลุ่มนี้ไม่มี VN ให้รวมแล้ว'; failed++; results.push(detail); continue; }
+                    const target = vns[0], sources = vns.slice(1);
+                    detail.target = target; detail.sources = sources;
+
+                    await conn.query('BEGIN');
+
+                    // ---- ovstdiag ----
+                    const dDx = await conn.query(
+                        `DELETE FROM ovstdiag WHERE vn = ANY($1::text[])
+                           AND icd10 IN (SELECT icd10 FROM ovstdiag WHERE vn = $2)`, [sources, target]);
+                    if (dDx.rowCount) detail.dropDetail.push('ovstdiag ' + dDx.rowCount + ' แถว (ICD10 ซ้ำกับปลายทาง)');
+                    detail.dropped += dDx.rowCount || 0;
+                    await conn.query(`UPDATE ovstdiag SET diagtype = '1' WHERE vn = $1`, [target]);
+                    const uDx = await conn.query(
+                        `UPDATE ovstdiag SET vn = $1, diagtype = '2' WHERE vn = ANY($2::text[])`,
+                        [target, sources]);
+                    detail.moved += uDx.rowCount || 0;
+
+                    // ---- ตารางอื่น (เฉพาะที่มีข้อมูลของ VN ต้นทางจริง) ----
+                    for (const t of active) {
+                        for (const key of t.uniques) {
+                            const on = key.length
+                                ? key.map(c => `b.${mvQ(c)} IS NOT DISTINCT FROM a.${mvQ(c)}`).join(' AND ')
+                                : 'true';
+                            // 1) แถวต้นทางที่ชนกับปลายทาง -> ทิ้ง (ของปลายทางชนะ)
+                            const d = await conn.query(
+                                `DELETE FROM ${mvQ(t.tbl)} a WHERE a.vn = ANY($1::text[]) AND EXISTS (
+                                   SELECT 1 FROM ${mvQ(t.tbl)} b WHERE b.vn = $2 AND ${on})`,
+                                [sources, target]);
+                            if (d.rowCount) {
+                                detail.dropped += d.rowCount;
+                                detail.dropDetail.push(t.tbl + ' ' + d.rowCount + ' แถว (ปลายทางมีอยู่แล้ว)');
+                            }
+                            // 2) แถวของ VN ต้นทางที่ชนกันเอง -> เก็บตัวเดียว
+                            //    ถ้ามี 3 วิสิตขึ้นไป ต้นทางสองตัวอาจมีแถวคนละแถวในตารางที่
+                            //    unique อยู่ที่ vn พอย้ายมาเป็น vn เดียวกันจะชนกันเอง
+                            //    เก็บตัวที่อยู่ลำดับต้นที่สุดตามลำดับการรวม (array_position)
+                            const d2 = await conn.query(
+                                `DELETE FROM ${mvQ(t.tbl)} a USING ${mvQ(t.tbl)} b
+                                  WHERE a.vn = ANY($1::text[]) AND b.vn = ANY($1::text[])
+                                    AND ${on}
+                                    AND array_position($1::text[], b.vn)
+                                      < array_position($1::text[], a.vn)`,
+                                [sources]);
+                            if (d2.rowCount) {
+                                detail.dropped += d2.rowCount;
+                                detail.dropDetail.push(t.tbl + ' ' + d2.rowCount + ' แถว (วิสิตต้นทางซ้ำกันเอง)');
+                            }
+                        }
+                        const u = await conn.query(
+                            `UPDATE ${mvQ(t.tbl)} SET vn = $1 WHERE vn = ANY($2::text[])`, [target, sources]);
+                        detail.moved += u.rowCount || 0;
+                    }
+
+                    // ---- บันทึกประวัติการยกเลิกก่อนลบวิสิตต้นทาง ----
+                    // ovst_cancel มี unique ที่ vn จึงกันไว้ไม่ให้ซ้ำถ้าเคยมีอยู่แล้ว
+                    const ic = await conn.query(
+                        `INSERT INTO ovst_cancel (ovst_cancel_id, vn, hn, cancel_date, cancel_time,
+                                                  cancel_staff, cancel_reason)
+                         SELECT get_serialnumber('ovst_cancel_id'), o.vn, o.hn,
+                                CURRENT_DATE, CURRENT_TIME, $2, $3
+                           FROM ovst o
+                          WHERE o.vn = ANY($1::text[])
+                            AND NOT EXISTS (SELECT 1 FROM ovst_cancel c WHERE c.vn = o.vn)`,
+                        [sources, MV_CANCEL_STAFF, MV_CANCEL_REASON]);
+                    detail.cancelLogged = ic.rowCount || 0;
+                    cancelLogged += ic.rowCount || 0;
+
+                    // ---- ลบวิสิตต้นทางทิ้ง ----
+                    const dv = await conn.query(`DELETE FROM ovst WHERE vn = ANY($1::text[])`, [sources]);
+                    removedVisits += dv.rowCount || 0;
+
+                    await conn.query('COMMIT');
+                    merged++; movedRows += detail.moved; droppedRows += detail.dropped;
+                } catch (e) {
+                    try { await conn.query('ROLLBACK'); } catch (e2) { }
+                    detail.error = e.message; failed++;
+                    errors.push(`HN ${g.hn} ${g.vstdate}: ${e.message}`);
+                }
+                results.push(detail);
+            }
+        } finally {
+            await conn.end();
+        }
+
+        res.json({ success: true, merged, failed, movedRows, droppedRows, removedVisits, cancelLogged, errors, results });
+    } catch (error) {
+        console.error('merge-vn error:', error);
+        res.json({ success: false, error: error.message });
+    } finally {
+        unlock();
+    }
+});
+
+app.post('/api/get-merge-vn-candidates', async (req, res) => {
+    try {
+        const cfg = req.body;
+        const isPg = cfg.type === 'postgresql';
+        const { dateFrom, dateTo } = cfg;
+        if (!dateFrom || !dateTo) {
+            return res.json({ success: false, error: 'กรุณาเลือกช่วงวันที่' });
+        }
+        const P = (n) => isPg ? `$${n}` : '?';
+
+        // ---- รายละเอียดรายวิสิตของทุกกลุ่มที่เข้าเงื่อนไข ----
+        const sql = `
+            SELECT o.hn, o.vstdate, o.vn, o.vsttime, o.an,
+                   CONCAT(p.pname, p.fname, ' ', p.lname) AS ptname,
+                   ksk.department AS dep,
+                   ptt.name        AS pttype_name,
+                   (SELECT COUNT(*) FROM ovstdiag  x WHERE x.vn = o.vn) AS n_dx,
+                   (SELECT COUNT(*) FROM opitemrece x WHERE x.vn = o.vn) AS n_item
+              FROM ovst o
+              JOIN (SELECT og.hn, og.vstdate FROM ovst og
+                     WHERE og.vstdate BETWEEN ${P(1)} AND ${P(2)}
+                       AND ${mvSkipSql('og')}
+                     GROUP BY og.hn, og.vstdate HAVING COUNT(*) > 1) g
+                ON g.hn = o.hn AND g.vstdate = o.vstdate
+              LEFT JOIN patient p        ON p.hn = o.hn
+              LEFT JOIN kskdepartment ksk ON ksk.depcode = o.main_dep
+              LEFT JOIN pttype ptt        ON ptt.pttype = o.pttype
+             WHERE o.vstdate BETWEEN ${P(3)} AND ${P(4)}
+               AND ${mvSkipSql('o')}
+             ORDER BY o.vstdate, o.vn`;
+        const rows = await fsRun(cfg, sql, [dateFrom, dateTo, dateFrom, dateTo]);
+
+        // ---- รหัส ICD10 ที่ซ้ำข้าม VN ภายในกลุ่มเดียวกัน ----
+        const dupSql = `
+            SELECT o.hn, o.vstdate, od.icd10, COUNT(DISTINCT od.vn) AS n_vn
+              FROM ovst o
+              JOIN ovstdiag od ON od.vn = o.vn
+              JOIN (SELECT og.hn, og.vstdate FROM ovst og
+                     WHERE og.vstdate BETWEEN ${P(1)} AND ${P(2)}
+                       AND ${mvSkipSql('og')}
+                     GROUP BY og.hn, og.vstdate HAVING COUNT(*) > 1) g
+                ON g.hn = o.hn AND g.vstdate = o.vstdate
+             WHERE o.vstdate BETWEEN ${P(3)} AND ${P(4)}
+               AND ${mvSkipSql('o')}
+             GROUP BY o.hn, o.vstdate, od.icd10
+            HAVING COUNT(DISTINCT od.vn) > 1`;
+        const dupRows = await fsRun(cfg, dupSql, [dateFrom, dateTo, dateFrom, dateTo]);
+
+        const key = (hn, d) => String(hn) + '|' + String(d).slice(0, 10);
+        const dupBy = {};
+        dupRows.forEach(r => {
+            const k = key(r.hn || r.HN, r.vstdate || r.VSTDATE);
+            (dupBy[k] = dupBy[k] || []).push(String(r.icd10 || r.ICD10 || '').trim());
+        });
+
+        const byKey = {};
+        const groups = [];
+        rows.forEach(r => {
+            const hn = String(r.hn == null ? '' : r.hn);
+            const vstdate = String(r.vstdate == null ? '' : r.vstdate).slice(0, 10);
+            const k = key(hn, vstdate);
+            if (!byKey[k]) {
+                byKey[k] = {
+                    hn, vstdate,
+                    ptname: String(r.ptname == null ? '' : r.ptname).trim(),
+                    dupIcd10: dupBy[k] || [],
+                    vns: []
+                };
+                groups.push(byKey[k]);
+            }
+            byKey[k].vns.push({
+                vn: String(r.vn == null ? '' : r.vn),
+                vsttime: String(r.vsttime == null ? '' : r.vsttime).slice(0, 8),
+                an: String(r.an == null ? '' : r.an),
+                dep: String(r.dep == null ? '' : r.dep),
+                pttype: String(r.pttype_name == null ? '' : r.pttype_name),
+                nDx: Number(r.n_dx || 0),
+                nItem: Number(r.n_item || 0)
+            });
+        });
+        // ลำดับที่แสดง: เรียงตามวันที่รับบริการ แล้วตามด้วย VN (มาจาก ORDER BY ข้างบน)
+        //
+        // แต่ "ปลายทาง" ใช้คนละกติกา คือวิสิตที่มารับบริการก่อน (vsttime น้อยสุด)
+        // ซึ่งไม่จำเป็นต้องเป็น VN ที่เลขน้อยสุด จึงต้องเรียงในกลุ่มใหม่ด้วย vsttime
+        // ก่อนติดธง isFirst ไม่งั้นบนจอจะชี้ปลายทางคนละตัวกับที่ตอนรวมจริงจะใช้
+        groups.forEach(g => {
+            // เรียงด้วยกติกาเดียวกับตอนรวมจริง: ห้องซักประวัติมาก่อน แล้วค่อยเวลา แล้วค่อยเลข VN
+            g.vns.forEach(v => {
+                v.isHistoryRoom = String(v.dep || '').indexOf(MV_KEEP_ROOM) >= 0;
+            });
+            g.vns.sort((a, b) =>
+                (a.isHistoryRoom ? 0 : 1) - (b.isHistoryRoom ? 0 : 1)
+                || (a.vsttime || '').localeCompare(b.vsttime || '')
+                || String(a.vn).localeCompare(String(b.vn)));
+            g.vns.forEach((v, i) => { v.isFirst = (i === 0); });
+        });
+
+        res.json({
+            success: true,
+            groups,
+            count: groups.length,
+            visitCount: rows.length,
+            dupGroupCount: groups.filter(g => g.dupIcd10.length).length
+        });
+    } catch (error) {
+        console.error('get-merge-vn-candidates error:', error);
+        res.json({ success: false, error: error.message });
+    }
+});
+
 // ---- ชื่อของรหัส ADP สำหรับแสดงคู่กับรหัสในหน้าเงื่อนไขของแต่ละกองทุน ----
 // หน้าเว็บส่งคำที่ 'อาจจะ' เป็นรหัสมาให้ ฝั่งนี้เป็นคนตัดสินว่าตัวไหนมีอยู่จริง
 // หน้าเว็บจึงไม่ต้องเดาเอาเองจากรูปแบบตัวอักษร
