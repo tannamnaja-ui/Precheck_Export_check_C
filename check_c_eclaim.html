@@ -155,6 +155,31 @@
             font-weight: 600;
         }
 
+        /* ช่องติ๊กสิทธิ ต้องกันกฎ .filter-group input { width:100% } ด้านล่าง
+           ไม่งั้นช่องติ๊กจะกว้างเต็มแถว จนชื่อสิทธิถูกบีบจนมองไม่เห็น */
+        #ce-pt-list label {
+            display: flex !important;
+            align-items: center;
+            justify-content: flex-start;
+            text-align: left;
+            margin-bottom: 0;
+            font-weight: 400;
+            color: #37474f;
+        }
+
+        #ce-pt-list input[type=checkbox] {
+            width: 16px !important;
+            height: 16px;
+            flex: 0 0 16px;
+            margin: 0;
+            padding: 0;
+            cursor: pointer;
+        }
+
+        #ce-pt-list label:hover {
+            background: #f1f8ff;
+        }
+
         .filter-group input {
             width: 100%;
             padding: 10px 12px;
@@ -301,16 +326,68 @@
                 <!-- Filter Panel -->
         <div class="filter-panel">
             <div class="filter-content">
-                <div class="filter-group">
+                <!-- ช่องวันที่แคบลง เหลือที่ให้ช่องเลือกสิทธิที่ต่อท้าย -->
+                <div class="filter-group" style="flex:0 0 155px; min-width:155px;">
                     <label for="dateFrom">วันที่เริ่มต้น:</label>
                     <input type="date" id="dateFrom">
                 </div>
-                <div class="filter-group">
+                <div class="filter-group" style="flex:0 0 155px; min-width:155px;">
                     <label for="dateTo">วันที่สิ้นสุด:</label>
                     <input type="date" id="dateTo">
                 </div>
-                <div class="filter-buttons">
+                <!-- position:relative เพื่อให้ dropdown ที่เป็น absolute เกาะกับกล่องนี้ -->
+                <div class="filter-group" id="ce-pt-group"
+                     style="flex:0 1 270px; min-width:210px; position:relative;">
+                    <label>สิทธิที่นำมารวม:</label>
+                    <!-- ปุ่มเปิด dropdown ที่ค้นหาได้และติ๊กได้หลายสิทธิ -->
+                    <button type="button" id="ce-pt-btn" onclick="cePtToggle()"
+                            style="width:100%; display:flex; align-items:center; justify-content:space-between;
+                            gap:8px; padding:10px 12px; border:2px solid #e9f3fb; border-radius:8px;
+                            background:white; font-size:14px; font-family:inherit; color:#37474f;
+                            cursor:pointer; text-align:left;">
+                        <span id="ce-pt-summary" style="overflow:hidden; text-overflow:ellipsis;
+                              white-space:nowrap;">กำลังโหลดรายการสิทธิ...</span>
+                        <span style="color:#78909c;">▾</span>
+                    </button>
+                    <div id="ce-pt-panel"
+                         style="display:none; position:absolute; left:0; right:0; top:100%; margin-top:4px;
+                         min-width:340px;
+                         z-index:60; background:white; border:2px solid #cbe2f5; border-radius:10px;
+                         box-shadow:0 10px 26px rgba(38,78,120,.18); padding:10px;">
+                        <input type="text" id="ce-pt-search" oninput="cePtFilter()"
+                               placeholder="พิมพ์ชื่อสิทธิเพื่อค้นหา..."
+                               style="width:100%; padding:8px 10px; border:2px solid #e9f3fb;
+                               border-radius:8px; font-size:13px; font-family:inherit;">
+                        <div style="display:flex; gap:8px; margin:8px 0 6px;">
+                            <button type="button" onclick="cePtAll(true)"
+                                    style="padding:4px 10px; font-size:12px; border:1px solid #cbe2f5;
+                                    background:#eef6fd; color:#2c5c8f; border-radius:6px; cursor:pointer;
+                                    font-family:inherit;">เลือกทั้งหมดที่เห็น</button>
+                            <button type="button" onclick="cePtAll(false)"
+                                    style="padding:4px 10px; font-size:12px; border:1px solid #e0e0e0;
+                                    background:#fafafa; color:#607d8b; border-radius:6px; cursor:pointer;
+                                    font-family:inherit;">ล้างที่เห็น</button>
+                            <span id="ce-pt-count" style="margin-left:auto; font-size:12px;
+                                  color:#78909c; align-self:center;"></span>
+                        </div>
+                        <div id="ce-pt-list" style="display:flex; flex-direction:column; gap:2px;
+                             max-height:260px; overflow-y:auto;">
+                            <span style="font-size:12px; color:#90a4ae;">กำลังโหลด...</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="filter-buttons" style="display:flex; gap:8px; flex:0 0 auto;">
                     <button class="btn-search" onclick="searchData()">🔍 ค้นหา</button>
+                    <!-- สลับไปมาระหว่างหน้ารวม VN กับหน้าประวัติการรวม -->
+                    <button id="ce-log-btn" onclick="ceToggleLog()"
+                            title="ดูประวัติว่า VN ไหนถูกรวมไปกับ VN ไหน ส่งออก Excel ให้งานบัญชีได้"
+                            style="padding:10px 16px; background:#eef6fd; color:#2c5c8f;
+                            border:2px solid #cbe2f5; border-radius:8px; font-size:14px;
+                            font-weight:600; cursor:pointer; white-space:nowrap;">📜 ประวัติการรวม</button>
+                    <button id="ce-pt-save" onclick="cePtSave()" title="จำสิทธิที่เลือกไว้สำหรับผู้ใช้ที่ล็อกอินอยู่"
+                            style="padding:10px 16px; background:#eef6fd; color:#2c5c8f;
+                            border:2px solid #cbe2f5; border-radius:8px; font-size:14px;
+                            font-weight:600; cursor:pointer; white-space:nowrap;">💾 จำค่า</button>
                 </div>
             </div>
         </div>
@@ -354,6 +431,7 @@
         </div>
     </div>
 
+    <script src="xlsx.bundle.js"></script>
     <script src="script_check_c_detail.js"></script>
     <script>
         // Set check type
@@ -383,18 +461,32 @@
             });
             // การ์ดสถิติ 4 ช่องเป็นของหน้าตรวจสอบ ไม่ตรงกับเมนูรวม VN จึงซ่อนไว้
             var st = document.getElementById('dashboard-stats');
-            if (st) st.style.display = (v === 'mergevn') ? 'none' : '';
+            if (st) st.style.display = 'none';
+
+            // หน้าประวัติดูย้อนหลังทุกสิทธิ ไม่ต้องเลือกสิทธิ จึงซ่อนช่องเลือกไว้
+            var pg = document.getElementById('ce-pt-group');
+            if (pg) pg.style.display = (v === 'mergelog') ? 'none' : '';
+            var sv = document.getElementById('ce-pt-save');
+            if (sv) sv.style.display = (v === 'mergelog') ? 'none' : '';
+            cePtToggle(false);
+            var lb = document.getElementById('ce-log-btn');
+            if (lb) lb.innerHTML = (v === 'mergelog') ? '↩ กลับหน้ารวม VN' : '📜 ประวัติการรวม';
 
             // วันที่ถูกตั้งเป็นวันปัจจุบันไว้ให้แล้ว กดเมนูมาก็ค้นหาให้เลย ไม่ต้องกดซ้ำ
             var df = document.getElementById('dateFrom');
             var dt = document.getElementById('dateTo');
-            if (v === 'mergevn' && df && dt && df.value && dt.value) {
-                ceSearchMergeVn();
-                return;
+            if (df && dt && df.value && dt.value) {
+                if (v === 'mergevn') { ceSearchMergeVn(); return; }
+                if (v === 'mergelog') { ceSearchMergeLog(); return; }
             }
             document.getElementById('content-area').innerHTML =
                 '<div class="welcome-message"><h2>เลือกช่วงวันที่</h2>' +
                 '<p>กรุณาเลือกช่วงวันที่แล้วคลิก "🔍 ค้นหา" เพื่อแสดงข้อมูล</p></div>';
+        }
+
+        // ปุ่มข้างปุ่มค้นหา สลับไปมาระหว่างหน้ารวม VN กับหน้าประวัติ
+        function ceToggleLog() {
+            ceSetView(window.ceView === 'mergelog' ? 'mergevn' : 'mergelog');
         }
 
         // เปิดหน้ามาก็ค้นหาให้เลย
@@ -403,12 +495,15 @@
         // ถ้าผูกที่ document ของเราจะทำงานก่อน ตอนนั้นช่องวันที่ยังว่างอยู่
         window.addEventListener('DOMContentLoaded', function () {
             if (typeof isDatabaseConnected === 'function' && !isDatabaseConnected()) return;
-            ceSetView('mergevn');
+            // ต้องได้รายการสิทธิก่อน ไม่งั้นการค้นหาครั้งแรกจะส่งรายการว่างไป
+            // แล้วเซิร์ฟเวอร์จะถอยไปใช้ค่าเริ่มต้นแทนที่จะใช้ค่าที่ผู้ใช้จำไว้
+            cePtInit().then(function () { ceSetView('mergevn'); });
         });
 
         // ครอบ searchData เดิมไว้ ถ้าอยู่ที่เมนูรวม VN ให้ไปใช้ของตัวเอง
         var _ceOrigSearch = window.searchData;
         window.searchData = function () {
+            if (window.ceView === 'mergelog') return ceSearchMergeLog();
             if (window.ceView === 'mergevn') return ceSearchMergeVn();
             return _ceOrigSearch.apply(this, arguments);
         };
@@ -418,6 +513,11 @@
             var dt = document.getElementById('dateTo').value;
             var area = document.getElementById('content-area');
             if (!df || !dt) { alert('กรุณาเลือกวันที่เริ่มต้นและวันที่สิ้นสุด'); return; }
+            if (!cePtSelected().length) {
+                area.innerHTML = '<div class="welcome-message"><h2>ยังไม่ได้เลือกสิทธิ</h2>' +
+                    '<p>ติ๊กสิทธิที่ต้องการนำมารวมอย่างน้อย 1 สิทธิ แล้วกดค้นหาอีกครั้ง</p></div>';
+                return;
+            }
 
             var cfg = (typeof getDatabaseConfig === 'function') ? getDatabaseConfig() : null;
             if (!cfg) { alert('⚠️ ไม่พบการเชื่อมต่อฐานข้อมูล'); return; }
@@ -431,7 +531,8 @@
                     body: JSON.stringify({
                         host: cfg.host, port: cfg.port, database: cfg.database,
                         user: cfg.user, password: cfg.password, type: cfg.type,
-                        dateFrom: df, dateTo: dt
+                        dateFrom: df, dateTo: dt,
+                        hipdata: cePtSelected()
                     })
                 });
                 var d = await res.json();
@@ -561,6 +662,289 @@
             if (el) el.innerHTML = 'เลือกไว้ <b>' + Object.keys(window.ceSel || {}).length + '</b> กลุ่ม';
         }
 
+        // ---------- เลือกสิทธิที่จะนำมารวม ----------
+        // จำค่าแยกตามผู้ใช้ที่ล็อกอิน เครื่องเดียวกันแต่คนละคนจะไม่ทับกัน
+        function cePtKey() {
+            var u = '';
+            try { u = (JSON.parse(localStorage.getItem('loginSession') || '{}').username) || ''; }
+            catch (e) { }
+            return 'preexMergeVnHipdata:' + u;
+        }
+
+        function cePtSelected() {
+            return [].slice.call(document.querySelectorAll('#ce-pt-list input[type=checkbox]'))
+                     .filter(function (x) { return x.checked; })
+                     .map(function (x) { return x.value; });
+        }
+
+        // ชื่อผู้ใช้ที่ล็อกอินอยู่ ใช้บันทึกว่าใครเป็นคนกดรวม
+        function ceUser() {
+            try {
+                var s = JSON.parse(localStorage.getItem('loginSession') || '{}');
+                return s.username || s.name || '';
+            } catch (e) { return ''; }
+        }
+
+        // ---------- ประวัติการรวม VN ----------
+        async function ceSearchMergeLog() {
+            var df = document.getElementById('dateFrom').value;
+            var dt = document.getElementById('dateTo').value;
+            var area = document.getElementById('content-area');
+            if (!df || !dt) { alert('กรุณาเลือกวันที่เริ่มต้นและวันที่สิ้นสุด'); return; }
+            var cfg = getDatabaseConfig();
+            if (!cfg) { alert('⚠️ ไม่พบการเชื่อมต่อฐานข้อมูล'); return; }
+            area.innerHTML = '<div class="welcome-message"><h2>กำลังโหลดประวัติ...</h2></div>';
+            try {
+                var base = cfg.apiUrl ? cfg.apiUrl.replace(/\/$/, '') : window.location.origin;
+                var r = await fetch(base + '/api/get-merge-vn-log', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        host: cfg.host, port: cfg.port, database: cfg.database,
+                        user: cfg.user, password: cfg.password, type: cfg.type,
+                        dateFrom: df, dateTo: dt
+                    })
+                });
+                var d = await r.json();
+                if (!d.success) {
+                    area.innerHTML = '<div class="welcome-message"><h2>เกิดข้อผิดพลาด</h2><p>' +
+                                     ceEsc(d.error) + '</p></div>';
+                    return;
+                }
+                window.ceLog = d.items || [];
+                ceRenderMergeLog(d);
+            } catch (e) {
+                area.innerHTML = '<div class="welcome-message"><h2>เชื่อมต่อ API ไม่ได้</h2><p>' +
+                                 ceEsc(e.message) + '</p></div>';
+            }
+        }
+
+        var CE_LOG_HEAD = ['วันที่รับบริการ', 'HN', 'เคยมีกี่ VN', 'VN ที่เก็บไว้ (ปลายทาง)',
+                           'VN ที่ถูกรวม', 'ย้าย (แถว)', 'ทิ้ง (แถว)', 'ผู้รวม', 'เวลาที่รวม'];
+        function ceLogRow(x) {
+            return [x.vstdate, x.hn, x.vnCount, x.targetVn, x.sourceVns,
+                    x.movedRows, x.droppedRows, x.mergedBy, x.mergedAt];
+        }
+
+        function ceRenderMergeLog(d) {
+            var area = document.getElementById('content-area');
+            var items = d.items || [];
+            if (!items.length) {
+                area.innerHTML = '<div class="welcome-message"><h2>ยังไม่มีประวัติ</h2>' +
+                    '<p>ไม่มีการรวม VN ในช่วงวันที่รับบริการที่เลือก</p></div>';
+                return;
+            }
+            var h = '<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:14px;">' +
+                    '<span style="font-size:15px; font-weight:700; color:#2c5c8f;">ประวัติการรวม VN ' +
+                    items.length.toLocaleString() + ' รายการ</span>' +
+                    '<button onclick="ceLogExcel()" style="padding:8px 16px; background:#2e7d32;' +
+                    ' color:white; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;">' +
+                    '📗 Export Excel</button></div>';
+            h += '<div style="overflow:auto; max-height:70vh; border:1px solid #e9f3fb; border-radius:10px;">' +
+                 '<table style="width:100%; border-collapse:separate; border-spacing:0; font-size:13px;' +
+                 ' white-space:nowrap; background:white;"><thead><tr>' +
+                 CE_LOG_HEAD.map(function (c) {
+                     return '<th style="position:sticky; top:0; background:#4e8cc6; color:white;' +
+                            ' padding:8px 10px; text-align:left;">' + ceEsc(c) + '</th>';
+                 }).join('') + '</tr></thead><tbody>';
+            items.forEach(function (x, i) {
+                var bg = i % 2 ? '#f7fbff' : 'white';
+                h += '<tr>' + ceLogRow(x).map(function (v) {
+                    return '<td style="padding:7px 10px; border-bottom:1px solid #e9f3fb;' +
+                           ' background:' + bg + ';">' + ceEsc(v) + '</td>';
+                }).join('') + '</tr>';
+            });
+            h += '</tbody></table></div>';
+            area.innerHTML = h;
+        }
+
+        // ส่งออก Excel ให้งานบัญชี — ใช้ TH Sarabun New เหมือนรายงานอื่นของระบบ
+        function ceLogExcel() {
+            if (typeof XLSX === 'undefined') { alert('❌ ไม่พบไลบรารีสร้างไฟล์ Excel'); return; }
+            var items = window.ceLog || [];
+            if (!items.length) { alert('ไม่มีข้อมูลให้บันทึก'); return; }
+            var df = document.getElementById('dateFrom').value;
+            var dt = document.getElementById('dateTo').value;
+            var FONT = 'TH Sarabun New', SZ = 16;
+            var TITLE = 'ประวัติการรวม VN';
+            var SUB = 'วันที่รับบริการ ' + df + ' ถึง ' + dt + ' · รวม ' + items.length + ' รายการ';
+            var aoa = [[TITLE], [SUB], [], CE_LOG_HEAD].concat(items.map(ceLogRow));
+            var ws = XLSX.utils.aoa_to_sheet(aoa);
+            var NC = CE_LOG_HEAD.length;
+            function sty(o) {
+                o = o || {};
+                var f = { name: FONT, sz: o.sz || SZ };
+                if (o.bold) f.bold = true;
+                if (o.color) f.color = { rgb: o.color };
+                var st = { font: f, alignment: { vertical: 'center', wrapText: false } };
+                if (o.h) st.alignment.horizontal = o.h;
+                if (o.fill) st.fill = { patternType: 'solid', fgColor: { rgb: o.fill } };
+                if (o.border) {
+                    var b = { style: 'thin', color: { rgb: 'BBDEFB' } };
+                    st.border = { top: b, bottom: b, left: b, right: b };
+                }
+                return st;
+            }
+            function cell(r, c) {
+                var a = XLSX.utils.encode_cell({ r: r, c: c });
+                if (!ws[a]) ws[a] = { t: 's', v: '' };
+                return ws[a];
+            }
+            for (var i = 0; i < NC; i++) {
+                cell(0, i).s = sty({ sz: 20, bold: true, color: 'FFFFFF', fill: '2C5C8F', h: 'center' });
+                cell(1, i).s = sty({ color: '616161', h: 'center' });
+                cell(3, i).s = sty({ bold: true, color: 'FFFFFF', fill: '4E8CC6', h: 'center', border: true });
+            }
+            ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: NC - 1 } },
+                             { s: { r: 1, c: 0 }, e: { r: 1, c: NC - 1 } }];
+            items.forEach(function (_, ri) {
+                for (var c2 = 0; c2 < NC; c2++) {
+                    cell(4 + ri, c2).s = sty({ fill: (ri % 2 ? 'F5F9FF' : null), border: true,
+                                               h: (c2 === 2 || c2 === 5 || c2 === 6) ? 'center' : null });
+                }
+            });
+            ws['!cols'] = [{ wch: 16 }, { wch: 12 }, { wch: 11 }, { wch: 20 },
+                           { wch: 34 }, { wch: 10 }, { wch: 10 }, { wch: 16 }, { wch: 20 }];
+            ws['!rows'] = [{ hpt: 28 }, { hpt: 20 }, { hpt: 8 }, { hpt: 24 }];
+            ws['!autofilter'] = { ref: XLSX.utils.encode_range({
+                s: { r: 3, c: 0 }, e: { r: 3 + items.length, c: NC - 1 } }) };
+            var wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'ประวัติการรวม VN');
+            XLSX.writeFile(wb, 'ประวัติการรวม VN_' + df + '_ถึง_' + dt + '.xlsx');
+        }
+
+        // ---------- dropdown ที่ค้นหาได้และติ๊กได้หลายสิทธิ ----------
+        function cePtToggle(open) {
+            var p = document.getElementById('ce-pt-panel');
+            if (!p) return;
+            var show = (open === undefined) ? (p.style.display === 'none') : !!open;
+            p.style.display = show ? 'block' : 'none';
+            if (show) {
+                var s = document.getElementById('ce-pt-search');
+                if (s) { s.value = ''; cePtFilter(); s.focus(); }
+            }
+        }
+
+        // กรองรายการตามที่พิมพ์ ทำกับรายการที่สร้างไว้แล้วในหน้า จึงเห็นผลทันทีทุกตัวอักษร
+        // ซ่อนด้วย display ไม่ได้ลบทิ้ง ของที่ติ๊กไว้แล้วจึงไม่หาย แม้จะพิมพ์ค้นหาใหม่
+        function cePtFilter() {
+            var q = (document.getElementById('ce-pt-search') || {}).value || '';
+            q = q.trim().toLowerCase();
+            var n = 0;
+            [].slice.call(document.querySelectorAll('#ce-pt-list label')).forEach(function (el) {
+                var hit = !q || (el.getAttribute('data-find') || '').indexOf(q) >= 0;
+                el.style.display = hit ? 'flex' : 'none';
+                if (hit) n++;
+            });
+            var c = document.getElementById('ce-pt-count');
+            if (c) c.textContent = 'แสดง ' + n + ' สิทธิ';
+        }
+
+        // ติ๊ก/ล้าง เฉพาะรายการที่กำลังแสดงอยู่ (ตามที่ค้นหา) ไม่ไปยุ่งกับที่ถูกซ่อน
+        function cePtAll(on) {
+            [].slice.call(document.querySelectorAll('#ce-pt-list label')).forEach(function (el) {
+                if (el.style.display === 'none') return;
+                var cb = el.querySelector('input[type=checkbox]');
+                if (cb) cb.checked = !!on;
+            });
+            cePtSummary();
+        }
+
+        function cePtSummary() {
+            var sel = cePtSelected();
+            var all = document.querySelectorAll('#ce-pt-list input[type=checkbox]').length;
+            var el = document.getElementById('ce-pt-summary');
+            if (!el) return;
+            if (!all) { el.textContent = 'ไม่พบสิทธิในช่วงวันที่นี้'; return; }
+            if (!sel.length) { el.textContent = 'ยังไม่ได้เลือกสิทธิ'; return; }
+            if (sel.length === all) { el.textContent = 'ทุกสิทธิ (' + all + ')'; return; }
+            var names = [].slice.call(document.querySelectorAll('#ce-pt-list input[type=checkbox]'))
+                .filter(function (x) { return x.checked; })
+                .map(function (x) { return x.parentNode.querySelector('span').textContent; });
+            el.textContent = (names.length <= 2 ? names.join(', ')
+                                                : names[0] + ' และอีก ' + (names.length - 1) + ' สิทธิ');
+        }
+
+        // คลิกที่อื่นแล้วปิด dropdown
+        document.addEventListener('click', function (e) {
+            var p = document.getElementById('ce-pt-panel');
+            var b = document.getElementById('ce-pt-btn');
+            if (!p || p.style.display === 'none') return;
+            if (p.contains(e.target) || (b && b.contains(e.target))) return;
+            p.style.display = 'none';
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') cePtToggle(false);
+        });
+
+        async function cePtSave() {
+            var sel = cePtSelected();
+            if (!sel.length) {
+                await ceDialog('<p>ยังไม่ได้เลือกสิทธิสักอัน<br>เลือกอย่างน้อย 1 สิทธิก่อนจำค่า</p>',
+                               { title: 'จำค่าไม่ได้' });
+                return;
+            }
+            try { localStorage.setItem(cePtKey(), JSON.stringify(sel)); }
+            catch (e) { }
+            await ceDialog('<p>จำสิทธิที่เลือกไว้แล้ว (' + sel.length + ' สิทธิ)<br>' +
+                           'ครั้งต่อไปที่เข้าด้วยผู้ใช้เดิมจะตั้งค่าให้อัตโนมัติ</p>',
+                           { title: 'จำค่าเรียบร้อย' });
+        }
+
+        // โหลดรายชื่อสิทธิมาแสดงเป็นช่องติ๊ก
+        // ค่าเริ่มต้น = ทุกสิทธิ ยกเว้นที่ระบบกำหนดให้ตัดออก (OFC/SSS/SSI)
+        // ถ้าผู้ใช้เคยกดจำค่าไว้ ใช้ของที่จำไว้แทน
+        async function cePtInit() {
+            var box = document.getElementById('ce-pt-list');
+            if (!box) return;
+            var cfg = (typeof getDatabaseConfig === 'function') ? getDatabaseConfig() : null;
+            if (!cfg) return;
+            var base = cfg.apiUrl ? cfg.apiUrl.replace(/\/$/, '') : window.location.origin;
+            try {
+                var r = await fetch(base + '/api/get-hipdata-list', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        host: cfg.host, port: cfg.port, database: cfg.database,
+                        user: cfg.user, password: cfg.password, type: cfg.type,
+                        dateFrom: (document.getElementById('dateFrom') || {}).value,
+                        dateTo: (document.getElementById('dateTo') || {}).value
+                    })
+                });
+                var d = await r.json();
+                if (!d.success) {
+                    box.innerHTML = '<span style="font-size:12px; color:#c62828;">' +
+                                    ceEsc(d.error) + '</span>';
+                    return;
+                }
+                var saved = null;
+                try { saved = JSON.parse(localStorage.getItem(cePtKey()) || 'null'); } catch (e) { }
+                // ยังไม่เคยจำค่า -> ติ๊กทุกสิทธิ ยกเว้นที่อยู่ในกลุ่ม OFC/SSS/SSI ตามค่าเดิม
+                var skipHip = d.defaultSkipHip || [];
+                var html = '';
+                (d.items || []).forEach(function (it) {
+                    var code = String(it.code);
+                    var on = saved ? (saved.indexOf(code) >= 0) : (skipHip.indexOf(it.hip) < 0);
+                    // data-find = ข้อความที่ใช้ค้นหา เก็บไว้ตั้งแต่ตอนสร้างจะได้กรองได้ทันที
+                    var find = ((it.name || '') + ' ' + code + ' ' + (it.hip || '')).toLowerCase();
+                    html += '<label data-find="' + ceEsc(find) + '"' +
+                            ' title="รหัสสิทธิ ' + ceEsc(code) + ' · กลุ่ม ' + ceEsc(it.hip) + '"' +
+                            ' style="display:flex; align-items:center; gap:7px; padding:4px 6px;' +
+                            ' border-radius:6px; font-size:13px; color:#37474f; cursor:pointer;">' +
+                            '<input type="checkbox" value="' + ceEsc(code) + '"' +
+                            (on ? ' checked' : '') + ' onchange="cePtSummary()">' +
+                            '<span style="flex:1; overflow:hidden; text-overflow:ellipsis;' +
+                            ' white-space:nowrap;">' + ceEsc(it.name || code) + '</span>' +
+                            '<span style="color:#90a4ae; font-size:11px;">' +
+                            Number(it.count).toLocaleString() + '</span></label>';
+                });
+                box.innerHTML = html ||
+                    '<span style="font-size:12px; color:#90a4ae;">ไม่พบสิทธิในช่วงวันที่นี้</span>';
+                cePtSummary();
+            } catch (e) {
+                box.innerHTML = '<span style="font-size:12px; color:#c62828;">โหลดรายการสิทธิไม่ได้</span>';
+                cePtSummary();
+            }
+        }
+
         // ---------- กล่อง "กำลังทำงาน" แบบไม่มีปุ่ม ----------
         // ห้ามใช้ ceDialog กับการแจ้งว่ากำลังทำงาน เพราะ ceDialog รอจนกว่าคนจะกดปุ่ม
         // งานจะไม่เริ่มจนกว่าจะมีคนมากด ทำให้ดูเหมือนระบบค้าง
@@ -633,6 +1017,8 @@
             var body = {
                 host: cfg.host, port: cfg.port, database: cfg.database,
                 user: cfg.user, password: cfg.password, type: cfg.type,
+                mergedBy: ceUser(),
+                hipdata: cePtSelected(),
                 groups: picked.map(function (g) { return { hn: g.hn, vstdate: g.vstdate }; })
             };
 

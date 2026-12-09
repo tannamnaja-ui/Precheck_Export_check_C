@@ -10911,9 +10911,39 @@ app.post('/api/get-kskdepartment-list', async (req, res) => {
 const MV_SKIP_HIPDATA = "'OFC','SSS','SSI'";
 // เงื่อนไขเดียวกันนี้ต้องใส่ให้ครบทุกคิวรี่ที่เกี่ยวกับการรวม VN
 // alias = ชื่อย่อของตาราง ovst ในคิวรี่นั้น
-const mvSkipSql = (alias) =>
+const mvSkipHipSql = (alias) =>
     `NOT EXISTS (SELECT 1 FROM pttype pf WHERE pf.pttype = ${alias}.pttype
                   AND pf.hipdata_code IN (${MV_SKIP_HIPDATA}))`;
+
+// สิทธิฟอกเลือด (ชื่อสิทธิมีคำว่า HD) ไม่นับว่าเป็น VN ซ้ำ
+// เพราะคนไข้มาฟอกเลือดแยกวิสิตเป็นปกติอยู่แล้ว ไม่ใช่ความผิดพลาด
+// เงื่อนไขนี้ตัดทิ้งเสมอ ต่อให้ผู้ใช้เลือกสิทธินั้นมาเองก็ตาม
+const MV_SKIP_NAME = 'HD';
+const mvSkipNameSql = (alias) =>
+    `NOT EXISTS (SELECT 1 FROM pttype ph WHERE ph.pttype = ${alias}.pttype
+                  AND UPPER(COALESCE(ph.name, '')) LIKE '%${MV_SKIP_NAME}%')`;
+
+const mvSkipSql = (alias) => `${mvSkipHipSql(alias)} AND ${mvSkipNameSql(alias)}`;
+
+// สิทธิที่ไม่ได้ระบุรหัส (hipdata_code เป็นค่าว่าง) ใช้คำนี้แทนเวลาเลือก
+const MV_NULL_CODE = '__NULL__';
+
+// เงื่อนไขสิทธิที่ใช้ร่วมกันทุกคิวรี่ของงานรวม VN
+//   ส่ง codes มา = เอาเฉพาะสิทธิที่เลือก
+//   ไม่ส่งมา     = ใช้ค่าเดิมคือตัด OFC/SSS/SSI ออก
+// รหัสมาจากฝั่งผู้ใช้ จึงกรองด้วย regex ก่อนเสมอ ไม่ให้มีอะไรแปลกปลอมหลุดเข้า SQL
+function mvFilterSql(alias, codes) {
+    // codes = รหัสสิทธิรายตัว (ovst.pttype) ที่ผู้ใช้ติ๊กเลือก ไม่ใช่กลุ่มสิทธิ (hipdata_code)
+    // คอลัมน์เป็น char(2) จึงเทียบด้วย TRIM กันเรื่องช่องว่างต่อท้าย
+    const list = (Array.isArray(codes) ? codes : [])
+        .map(c => String(c == null ? '' : c).trim())
+        .filter(c => /^[A-Za-z0-9]{1,4}$/.test(c))
+        .slice(0, 80);
+    if (!list.length) return mvSkipSql(alias);
+    const inList = [...new Set(list)].map(c => `'${mvLit(c)}'`).join(',');
+    // สิทธิ HD ตัดทิ้งเสมอ เผื่อค่าที่ผู้ใช้จำไว้ตั้งแต่ก่อนมีกฎนี้ยังมีติดมา
+    return `TRIM(${alias}.pttype) IN (${inList}) AND ${mvSkipNameSql(alias)}`;
+}
 
 // ห้องที่ถือว่าเป็น "ห้องซักประวัติ" ให้ยึดเป็น VN ปลายทางเสมอ
 const MV_KEEP_ROOM = 'ซักประวัติ';
@@ -10940,7 +10970,7 @@ async function mvGroupVns(cfg, hn, vstdate) {
         `SELECT o.vn, o.vsttime FROM ovst o
            LEFT JOIN kskdepartment ksk ON ksk.depcode = o.main_dep
           WHERE o.hn = ${P(1)} AND o.vstdate = ${P(2)}
-            AND ${mvSkipSql('o')}
+            AND ${mvFilterSql('o', cfg.hipdata)}
           ORDER BY ${mvOrderSql('o', 'ksk')}`, [hn, vstdate]);
     const vns = rows.map(r => String(r.vn == null ? '' : r.vn)).filter(Boolean);
     return { target: vns[0] || null, sources: vns.slice(1), all: vns };
@@ -11003,6 +11033,35 @@ async function mvTables(cfg) {
 // ตารางที่ไม่มีข้อมูลเลยก็ไม่ต้องไปแตะทั้งตอนวางแผนและตอนรวม
 // ใส่ค่าเป็นข้อความใน SQL อย่างปลอดภัย (ชื่อตารางมาจาก catalog อยู่แล้ว แต่กันไว้อีกชั้น)
 const mvLit = (v) => String(v).split("'").join("''");
+
+// ---------------------------------------------------------------------------
+// ตารางเก็บประวัติการรวม VN — ของโปรแกรมนี้เอง ไม่ใช่ตารางของ HOSxP
+// เก็บไว้ให้งานบัญชีตรวจย้อนหลังได้ว่า HN ไหน วันไหน เคยมีกี่ VN
+// VN ไหนถูกรวม รวมไว้กับ VN ไหน และใครเป็นคนกดรวม
+// ---------------------------------------------------------------------------
+const MV_LOG_TABLE = 'preex_merge_vn_log';
+let _mvLogReady = false;
+async function mvEnsureLogTable(cfg) {
+    if (_mvLogReady) return;
+    await fsRun(cfg, `
+        CREATE TABLE IF NOT EXISTS ${MV_LOG_TABLE} (
+            id           bigserial PRIMARY KEY,
+            merged_at    timestamp NOT NULL DEFAULT NOW(),
+            merged_by    varchar(100),
+            hn           varchar(20),
+            vstdate      date,
+            vn_count     integer,
+            target_vn    varchar(20),
+            source_vns   text,
+            moved_rows   integer,
+            dropped_rows integer
+        )`, []);
+    await fsRun(cfg, `CREATE INDEX IF NOT EXISTS ${MV_LOG_TABLE}_vstdate_idx
+                        ON ${MV_LOG_TABLE} (vstdate)`, []);
+    await fsRun(cfg, `CREATE INDEX IF NOT EXISTS ${MV_LOG_TABLE}_hn_idx
+                        ON ${MV_LOG_TABLE} (hn)`, []);
+    _mvLogReady = true;
+}
 
 async function mvActiveTables(cfg, tables, vns) {
     if (!tables.length || !vns.length) return [];
@@ -11146,6 +11205,10 @@ app.post('/api/merge-vn', async (req, res) => {
         const groups = Array.isArray(cfg.groups) ? cfg.groups.slice(0, 20) : [];
         if (!groups.length) return res.json({ success: false, error: 'ไม่มีกลุ่มที่เลือก' });
 
+        // ชื่อผู้ที่กดรวม ส่งมาจากหน้าเว็บตามผู้ใช้ที่ล็อกอินอยู่
+        const mergedBy = String(cfg.mergedBy || '').trim().slice(0, 100) || '(ไม่ทราบผู้ใช้)';
+        await mvEnsureLogTable(cfg);
+
         const tables = await mvTables(cfg);
 
         // หาตารางที่ต้องแตะจริงก่อน จะได้ไม่ต้องยิงคำสั่งเปล่า ~195 ตารางต่อกลุ่ม
@@ -11172,7 +11235,7 @@ app.post('/api/merge-vn', async (req, res) => {
                         `SELECT o.vn FROM ovst o
                            LEFT JOIN kskdepartment ksk ON ksk.depcode = o.main_dep
                           WHERE o.hn = $1 AND o.vstdate = $2
-                            AND ${mvSkipSql('o')}
+                            AND ${mvFilterSql('o', cfg.hipdata)}
                           ORDER BY ${mvOrderSql('o', 'ksk')}`,
                         [g.hn, g.vstdate]);
                     const vns = r0.rows.map(x => String(x.vn));
@@ -11248,6 +11311,17 @@ app.post('/api/merge-vn', async (req, res) => {
                     const dv = await conn.query(`DELETE FROM ovst WHERE vn = ANY($1::text[])`, [sources]);
                     removedVisits += dv.rowCount || 0;
 
+                    // ---- เก็บประวัติการรวมไว้ให้งานบัญชีตรวจย้อนหลังได้ ----
+                    // อยู่ใน transaction เดียวกับการรวม ถ้ากลุ่มไหน rollback ประวัติก็ไม่ถูกบันทึก
+                    // จะได้ไม่มีประวัติของการรวมที่ไม่ได้เกิดขึ้นจริง
+                    await conn.query(
+                        `INSERT INTO ${MV_LOG_TABLE}
+                           (merged_at, merged_by, hn, vstdate, vn_count, target_vn, source_vns,
+                            moved_rows, dropped_rows)
+                         VALUES (NOW(), $1, $2, $3, $4, $5, $6, $7, $8)`,
+                        [mergedBy, g.hn, g.vstdate, vns.length, target,
+                         sources.join(','), detail.moved, detail.dropped]);
+
                     await conn.query('COMMIT');
                     merged++; movedRows += detail.moved; droppedRows += detail.dropped;
                 } catch (e) {
@@ -11267,6 +11341,100 @@ app.post('/api/merge-vn', async (req, res) => {
         res.json({ success: false, error: error.message });
     } finally {
         unlock();
+    }
+});
+
+// ============================================================================
+// รายชื่อสิทธิที่มีในระบบ สำหรับให้เลือกในเมนูรวม VN (อ่านอย่างเดียว)
+// นับจำนวนวิสิตในช่วงวันที่ที่ส่งมาด้วย จะได้รู้ว่าสิทธิไหนมีของจริงเท่าไหร่
+// ============================================================================
+app.post('/api/get-hipdata-list', async (req, res) => {
+    try {
+        const cfg = req.body;
+        const isPg = cfg.type === 'postgresql';
+        const P = (n) => isPg ? `$${n}` : '?';
+        const { dateFrom, dateTo } = cfg;
+        // เอาเฉพาะสิทธิที่มีคนไข้หลาย VN ในวันเดียวกันจริง ๆ ในช่วงวันที่ที่เลือก
+        // ไม่ต้องขึ้นทุกสิทธิในระบบ เพราะส่วนใหญ่ไม่เกี่ยวกับงานรวม VN
+        // และคืน "ชื่อสิทธิ" มาด้วย ไม่ใช่แค่กลุ่มสิทธิ
+        const rows = await fsRun(cfg, `
+            SELECT TRIM(o.pttype) AS code,
+                   COALESCE(pt.name, '(ไม่ระบุชื่อสิทธิ)') AS name,
+                   COALESCE(pt.hipdata_code, '-')          AS hip,
+                   COUNT(*) AS n
+              FROM ovst o
+              LEFT JOIN pttype pt ON pt.pttype = o.pttype
+              JOIN (SELECT og.hn, og.vstdate FROM ovst og
+                     WHERE og.vstdate BETWEEN ${P(1)} AND ${P(2)}
+                       AND ${mvSkipNameSql('og')}
+                     GROUP BY og.hn, og.vstdate HAVING COUNT(*) > 1) g
+                ON g.hn = o.hn AND g.vstdate = o.vstdate
+             WHERE o.vstdate BETWEEN ${P(3)} AND ${P(4)}
+               AND ${mvSkipNameSql('o')}
+             GROUP BY 1, 2, 3 ORDER BY 4 DESC`,
+            [dateFrom || '1900-01-01', dateTo || '2999-12-31',
+             dateFrom || '1900-01-01', dateTo || '2999-12-31']);
+        res.json({
+            success: true,
+            defaultSkipHip: ['OFC', 'SSS', 'SSI'],
+            items: rows.map(r => ({
+                code: String(r.code == null ? '' : r.code).trim(),
+                name: String(r.name == null ? '' : r.name).trim(),
+                hip: String(r.hip == null ? '-' : r.hip).trim(),
+                count: Number(r.n || 0)
+            })).filter(x => x.code)
+        });
+    } catch (error) {
+        console.error('get-hipdata-list error:', error);
+        res.json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================================
+// ประวัติการรวม VN (อ่านอย่างเดียว) — สำหรับส่งให้งานบัญชีตรวจสอบ
+// ============================================================================
+app.post('/api/get-merge-vn-log', async (req, res) => {
+    try {
+        const cfg = req.body;
+        const isPg = cfg.type === 'postgresql';
+        if (!isPg) return res.json({ success: false, error: 'เมนูรวม VN รองรับเฉพาะ PostgreSQL' });
+        await mvEnsureLogTable(cfg);
+
+        const { dateFrom, dateTo } = cfg;
+        const hn = String(cfg.hn || '').trim();
+        const params = [dateFrom || '1900-01-01', dateTo || '2999-12-31'];
+        let where = 'vstdate BETWEEN $1 AND $2';
+        if (hn) { params.push(hn); where += ` AND hn = $${params.length}`; }
+
+        const rows = await fsRun(cfg, `
+            SELECT id, to_char(merged_at, 'YYYY-MM-DD HH24:MI:SS') AS merged_at,
+                   merged_by, hn, to_char(vstdate, 'YYYY-MM-DD') AS vstdate,
+                   vn_count, target_vn, source_vns,
+                   moved_rows, dropped_rows
+              FROM ${MV_LOG_TABLE}
+             WHERE ${where}
+             ORDER BY vstdate DESC, hn, id DESC
+             LIMIT 5000`, params);
+
+        res.json({
+            success: true,
+            count: rows.length,
+            items: rows.map(r => ({
+                id: Number(r.id),
+                mergedAt: String(r.merged_at || ''),
+                mergedBy: String(r.merged_by || ''),
+                hn: String(r.hn || ''),
+                vstdate: String(r.vstdate || '').slice(0, 10),
+                vnCount: Number(r.vn_count || 0),
+                targetVn: String(r.target_vn || ''),
+                sourceVns: String(r.source_vns || ''),
+                movedRows: Number(r.moved_rows || 0),
+                droppedRows: Number(r.dropped_rows || 0)
+            }))
+        });
+    } catch (error) {
+        console.error('get-merge-vn-log error:', error);
+        res.json({ success: false, error: error.message });
     }
 });
 
@@ -11291,14 +11459,14 @@ app.post('/api/get-merge-vn-candidates', async (req, res) => {
               FROM ovst o
               JOIN (SELECT og.hn, og.vstdate FROM ovst og
                      WHERE og.vstdate BETWEEN ${P(1)} AND ${P(2)}
-                       AND ${mvSkipSql('og')}
+                       AND ${mvFilterSql('og', cfg.hipdata)}
                      GROUP BY og.hn, og.vstdate HAVING COUNT(*) > 1) g
                 ON g.hn = o.hn AND g.vstdate = o.vstdate
               LEFT JOIN patient p        ON p.hn = o.hn
               LEFT JOIN kskdepartment ksk ON ksk.depcode = o.main_dep
               LEFT JOIN pttype ptt        ON ptt.pttype = o.pttype
              WHERE o.vstdate BETWEEN ${P(3)} AND ${P(4)}
-               AND ${mvSkipSql('o')}
+               AND ${mvFilterSql('o', cfg.hipdata)}
              ORDER BY o.vstdate, o.vn`;
         const rows = await fsRun(cfg, sql, [dateFrom, dateTo, dateFrom, dateTo]);
 
@@ -11309,11 +11477,11 @@ app.post('/api/get-merge-vn-candidates', async (req, res) => {
               JOIN ovstdiag od ON od.vn = o.vn
               JOIN (SELECT og.hn, og.vstdate FROM ovst og
                      WHERE og.vstdate BETWEEN ${P(1)} AND ${P(2)}
-                       AND ${mvSkipSql('og')}
+                       AND ${mvFilterSql('og', cfg.hipdata)}
                      GROUP BY og.hn, og.vstdate HAVING COUNT(*) > 1) g
                 ON g.hn = o.hn AND g.vstdate = o.vstdate
              WHERE o.vstdate BETWEEN ${P(3)} AND ${P(4)}
-               AND ${mvSkipSql('o')}
+               AND ${mvFilterSql('o', cfg.hipdata)}
              GROUP BY o.hn, o.vstdate, od.icd10
             HAVING COUNT(DISTINCT od.vn) > 1`;
         const dupRows = await fsRun(cfg, dupSql, [dateFrom, dateTo, dateFrom, dateTo]);
