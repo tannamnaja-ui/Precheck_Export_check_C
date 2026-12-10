@@ -10907,30 +10907,36 @@ app.post('/api/get-kskdepartment-list', async (req, res) => {
 // เพราะ ovstdiag มี unique index (icd10, vn) ถ้าย้ายมารวมใน VN เดียวจะชนกัน
 // ต้องให้คนตัดสินใจก่อนว่าจะเอาอันไหน ไม่ใช่ให้โปรแกรมเดาเอง
 // ============================================================================
-// สิทธิที่ไม่เอาเข้าการรวม VN — ไม่แสดงบนจอ และไม่ถูกแตะตอนรวมจริง
-const MV_SKIP_HIPDATA = "'OFC','SSS','SSI'";
-// เงื่อนไขเดียวกันนี้ต้องใส่ให้ครบทุกคิวรี่ที่เกี่ยวกับการรวม VN
-// alias = ชื่อย่อของตาราง ovst ในคิวรี่นั้น
+// กลุ่มสิทธิที่ยกเว้นไว้ตามเงื่อนไขงาน ไม่เอาเข้าการรวม VN
+// ใช้สองที่: เป็นค่าเริ่มต้นที่ไม่ติ๊กให้บนหน้าจอ และเป็นตัวกรองตอนที่ผู้ใช้
+// ไม่ได้เลือกสิทธิเจาะจง (ไม่เลือก = ทุกสิทธิ แต่ยังยกเว้นกลุ่มนี้อยู่)
+// ถ้าผู้ใช้ติ๊กเลือกสิทธิในกลุ่มนี้มาเอง ถือว่าตั้งใจ จะนำมารวมให้
+const MV_DEFAULT_SKIP_HIP = ['OFC', 'SSS', 'SSI'];
+const MV_SKIP_HIPDATA = MV_DEFAULT_SKIP_HIP.map(x => `'${x}'`).join(',');
 const mvSkipHipSql = (alias) =>
     `NOT EXISTS (SELECT 1 FROM pttype pf WHERE pf.pttype = ${alias}.pttype
                   AND pf.hipdata_code IN (${MV_SKIP_HIPDATA}))`;
 
-// สิทธิฟอกเลือด (ชื่อสิทธิมีคำว่า HD) ไม่นับว่าเป็น VN ซ้ำ
-// เพราะคนไข้มาฟอกเลือดแยกวิสิตเป็นปกติอยู่แล้ว ไม่ใช่ความผิดพลาด
-// เงื่อนไขนี้ตัดทิ้งเสมอ ต่อให้ผู้ใช้เลือกสิทธินั้นมาเองก็ตาม
-const MV_SKIP_NAME = 'HD';
+// สิทธิที่ดูจาก "ชื่อสิทธิ" แล้วตัดออกเสมอ ไม่นับว่าเป็น VN ซ้ำ
+//   HD  = ฟอกเลือด คนไข้มาแยกวิสิตเป็นปกติอยู่แล้ว ไม่ใช่ความผิดพลาด
+//   พรบ = ผู้ประสบภัยจากรถ เบิกคนละทางกัน ไม่เอาเข้าการรวม
+// เงื่อนไขนี้ตัดทิ้งเสมอ ต่อให้ผู้ใช้ติ๊กเลือกสิทธินั้นมาเองก็ตาม
+// ชื่อ HD เทียบแบบไม่สนตัวพิมพ์ ส่วนภาษาไทยเทียบตรงตัว
+const MV_SKIP_NAME_LIKE = [
+    `UPPER(COALESCE(ph.name, '')) LIKE '%HD%'`,
+    `COALESCE(ph.name, '') LIKE '%พรบ%'`,
+    `COALESCE(ph.name, '') LIKE '%พ.ร.บ%'`
+].join(' OR ');
 const mvSkipNameSql = (alias) =>
     `NOT EXISTS (SELECT 1 FROM pttype ph WHERE ph.pttype = ${alias}.pttype
-                  AND UPPER(COALESCE(ph.name, '')) LIKE '%${MV_SKIP_NAME}%')`;
-
-const mvSkipSql = (alias) => `${mvSkipHipSql(alias)} AND ${mvSkipNameSql(alias)}`;
+                  AND (${MV_SKIP_NAME_LIKE}))`;
 
 // สิทธิที่ไม่ได้ระบุรหัส (hipdata_code เป็นค่าว่าง) ใช้คำนี้แทนเวลาเลือก
 const MV_NULL_CODE = '__NULL__';
 
 // เงื่อนไขสิทธิที่ใช้ร่วมกันทุกคิวรี่ของงานรวม VN
 //   ส่ง codes มา = เอาเฉพาะสิทธิที่เลือก
-//   ไม่ส่งมา     = ใช้ค่าเดิมคือตัด OFC/SSS/SSI ออก
+//   ไม่ส่งมา     = เอาทุกสิทธิ แต่ยังยกเว้น OFC/SSS/SSI และสิทธิ HD ตามเงื่อนไข
 // รหัสมาจากฝั่งผู้ใช้ จึงกรองด้วย regex ก่อนเสมอ ไม่ให้มีอะไรแปลกปลอมหลุดเข้า SQL
 function mvFilterSql(alias, codes) {
     // codes = รหัสสิทธิรายตัว (ovst.pttype) ที่ผู้ใช้ติ๊กเลือก ไม่ใช่กลุ่มสิทธิ (hipdata_code)
@@ -10939,7 +10945,9 @@ function mvFilterSql(alias, codes) {
         .map(c => String(c == null ? '' : c).trim())
         .filter(c => /^[A-Za-z0-9]{1,4}$/.test(c))
         .slice(0, 80);
-    if (!list.length) return mvSkipSql(alias);
+    // ไม่ได้เลือกสิทธิไว้เลย = เอาทุกสิทธิ ไม่ใช่ไม่เอาอะไรเลย
+    // แต่ยังยกเว้นกลุ่มสิทธิตามเงื่อนไขงาน (OFC/SSS/SSI) และสิทธิ HD อยู่เหมือนเดิม
+    if (!list.length) return `${mvSkipHipSql(alias)} AND ${mvSkipNameSql(alias)}`;
     const inList = [...new Set(list)].map(c => `'${mvLit(c)}'`).join(',');
     // สิทธิ HD ตัดทิ้งเสมอ เผื่อค่าที่ผู้ใช้จำไว้ตั้งแต่ก่อนมีกฎนี้ยังมีติดมา
     return `TRIM(${alias}.pttype) IN (${inList}) AND ${mvSkipNameSql(alias)}`;
@@ -11056,6 +11064,14 @@ async function mvEnsureLogTable(cfg) {
             moved_rows   integer,
             dropped_rows integer
         )`, []);
+    // คอลัมน์ที่เพิ่มทีหลัง ใช้ ADD COLUMN IF NOT EXISTS เพื่อให้ฐานข้อมูลเดิมอัปเกรดเองได้
+    //   pttypes   = ชื่อสิทธิของทุก VN ในกลุ่ม ถ้าไม่เหมือนกันจะเก็บไว้ทุกสิทธิ
+    //   vn_costs  = ค่าใช้จ่ายแยกราย VN ตอนก่อนรวม
+    //   total_cost= ค่าใช้จ่ายรวมหลังรวมครบทุก VN แล้ว
+    await fsRun(cfg, `ALTER TABLE ${MV_LOG_TABLE}
+                        ADD COLUMN IF NOT EXISTS pttypes    text,
+                        ADD COLUMN IF NOT EXISTS vn_costs   text,
+                        ADD COLUMN IF NOT EXISTS total_cost numeric(16,2)`, []);
     await fsRun(cfg, `CREATE INDEX IF NOT EXISTS ${MV_LOG_TABLE}_vstdate_idx
                         ON ${MV_LOG_TABLE} (vstdate)`, []);
     await fsRun(cfg, `CREATE INDEX IF NOT EXISTS ${MV_LOG_TABLE}_hn_idx
@@ -11245,6 +11261,31 @@ app.post('/api/merge-vn', async (req, res) => {
 
                     await conn.query('BEGIN');
 
+                    // ---- เก็บค่าใช้จ่ายและสิทธิของแต่ละ VN ไว้ก่อน ----
+                    // ต้องอ่านตอนนี้ เพราะเดี๋ยวแถว opitemrece จะถูกย้ายไปรวมที่ปลายทาง
+                    // และวิสิตต้นทางจะถูกลบทิ้ง หลังรวมแล้วจะไม่เหลือข้อมูลให้ดูย้อนหลัง
+                    const rc = await conn.query(
+                        `SELECT o.vn, COALESCE(pt.name, '(ไม่ระบุสิทธิ)') AS ptname,
+                                (SELECT COALESCE(SUM(x.sum_price), 0) FROM opitemrece x
+                                  WHERE x.vn = o.vn) AS cost
+                           FROM ovst o LEFT JOIN pttype pt ON pt.pttype = o.pttype
+                          WHERE o.vn = ANY($1::text[])`, [vns]);
+                    const costBy = {}, ptBy = {};
+                    rc.rows.forEach(x => {
+                        costBy[String(x.vn)] = Number(x.cost || 0);
+                        ptBy[String(x.vn)]   = String(x.ptname || '').trim();
+                    });
+                    const money = (n) => Number(n || 0).toFixed(2);
+                    // เรียงตามลำดับการรวม ปลายทางมาก่อนเสมอ
+                    const vnCosts = vns.map(v => v + '=' + money(costBy[v])).join(', ');
+                    const totalCost = vns.reduce((s, v) => s + (costBy[v] || 0), 0);
+                    // สิทธิไม่เหมือนกันระหว่าง VN ให้เก็บไว้ทุกสิทธิ
+                    const ptNames = [];
+                    vns.forEach(v => {
+                        const n = ptBy[v];
+                        if (n && ptNames.indexOf(n) < 0) ptNames.push(n);
+                    });
+
                     // ---- ovstdiag ----
                     const dDx = await conn.query(
                         `DELETE FROM ovstdiag WHERE vn = ANY($1::text[])
@@ -11317,10 +11358,11 @@ app.post('/api/merge-vn', async (req, res) => {
                     await conn.query(
                         `INSERT INTO ${MV_LOG_TABLE}
                            (merged_at, merged_by, hn, vstdate, vn_count, target_vn, source_vns,
-                            moved_rows, dropped_rows)
-                         VALUES (NOW(), $1, $2, $3, $4, $5, $6, $7, $8)`,
+                            moved_rows, dropped_rows, pttypes, vn_costs, total_cost)
+                         VALUES (NOW(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
                         [mergedBy, g.hn, g.vstdate, vns.length, target,
-                         sources.join(','), detail.moved, detail.dropped]);
+                         sources.join(','), detail.moved, detail.dropped,
+                         ptNames.join(' / '), vnCosts, totalCost.toFixed(2)]);
 
                     await conn.query('COMMIT');
                     merged++; movedRows += detail.moved; droppedRows += detail.dropped;
@@ -11376,7 +11418,7 @@ app.post('/api/get-hipdata-list', async (req, res) => {
              dateFrom || '1900-01-01', dateTo || '2999-12-31']);
         res.json({
             success: true,
-            defaultSkipHip: ['OFC', 'SSS', 'SSI'],
+            defaultSkipHip: MV_DEFAULT_SKIP_HIP,
             items: rows.map(r => ({
                 code: String(r.code == null ? '' : r.code).trim(),
                 name: String(r.name == null ? '' : r.name).trim(),
@@ -11410,7 +11452,7 @@ app.post('/api/get-merge-vn-log', async (req, res) => {
             SELECT id, to_char(merged_at, 'YYYY-MM-DD HH24:MI:SS') AS merged_at,
                    merged_by, hn, to_char(vstdate, 'YYYY-MM-DD') AS vstdate,
                    vn_count, target_vn, source_vns,
-                   moved_rows, dropped_rows
+                   moved_rows, dropped_rows, pttypes, vn_costs, total_cost
               FROM ${MV_LOG_TABLE}
              WHERE ${where}
              ORDER BY vstdate DESC, hn, id DESC
@@ -11429,7 +11471,10 @@ app.post('/api/get-merge-vn-log', async (req, res) => {
                 targetVn: String(r.target_vn || ''),
                 sourceVns: String(r.source_vns || ''),
                 movedRows: Number(r.moved_rows || 0),
-                droppedRows: Number(r.dropped_rows || 0)
+                droppedRows: Number(r.dropped_rows || 0),
+                pttypes: String(r.pttypes == null ? '' : r.pttypes),
+                vnCosts: String(r.vn_costs == null ? '' : r.vn_costs),
+                totalCost: r.total_cost == null ? null : Number(r.total_cost)
             }))
         });
     } catch (error) {

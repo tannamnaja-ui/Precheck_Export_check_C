@@ -513,11 +513,8 @@
             var dt = document.getElementById('dateTo').value;
             var area = document.getElementById('content-area');
             if (!df || !dt) { alert('กรุณาเลือกวันที่เริ่มต้นและวันที่สิ้นสุด'); return; }
-            if (!cePtSelected().length) {
-                area.innerHTML = '<div class="welcome-message"><h2>ยังไม่ได้เลือกสิทธิ</h2>' +
-                    '<p>ติ๊กสิทธิที่ต้องการนำมารวมอย่างน้อย 1 สิทธิ แล้วกดค้นหาอีกครั้ง</p></div>';
-                return;
-            }
+            // ไม่ติ๊กสิทธิไว้เลย = เอาทุกสิทธิ (ฝั่งเซิร์ฟเวอร์ตีความแบบเดียวกัน)
+            // แต่ยังยกเว้นกลุ่ม OFC/SSS/SSI และสิทธิ HD ตามเงื่อนไขงานเหมือนเดิม
 
             var cfg = (typeof getDatabaseConfig === 'function') ? getDatabaseConfig() : null;
             if (!cfg) { alert('⚠️ ไม่พบการเชื่อมต่อฐานข้อมูล'); return; }
@@ -719,10 +716,22 @@
         }
 
         var CE_LOG_HEAD = ['วันที่รับบริการ', 'HN', 'เคยมีกี่ VN', 'VN ที่เก็บไว้ (ปลายทาง)',
-                           'VN ที่ถูกรวม', 'ย้าย (แถว)', 'ทิ้ง (แถว)', 'ผู้รวม', 'เวลาที่รวม'];
+                           'VN ที่ถูกรวม', 'สิทธิการรักษา', 'ค่าใช้จ่ายแยกราย VN',
+                           'ค่าใช้จ่ายรวม', 'ย้าย (แถว)', 'ทิ้ง (แถว)', 'ผู้รวม', 'เวลาที่รวม'];
+        // คอลัมน์ที่จัดกึ่งกลาง และคอลัมน์ที่เป็นตัวเลขเงิน (นับจาก 0)
+        var CE_LOG_MID   = [2, 8, 9];
+        var CE_LOG_MONEY = 7;
         function ceLogRow(x) {
             return [x.vstdate, x.hn, x.vnCount, x.targetVn, x.sourceVns,
+                    x.pttypes || '', x.vnCosts || '',
+                    (x.totalCost == null ? '' : Number(x.totalCost)),
                     x.movedRows, x.droppedRows, x.mergedBy, x.mergedAt];
+        }
+        // แสดงจำนวนเงินให้อ่านง่าย มีลูกน้ำคั่นหลักพันและทศนิยม 2 ตำแหน่ง
+        function ceMoney(v) {
+            if (v === '' || v === null || v === undefined) return '';
+            return Number(v).toLocaleString('th-TH', { minimumFractionDigits: 2,
+                                                       maximumFractionDigits: 2 });
         }
 
         function ceRenderMergeLog(d) {
@@ -746,14 +755,30 @@
                      return '<th style="position:sticky; top:0; background:#4e8cc6; color:white;' +
                             ' padding:8px 10px; text-align:left;">' + ceEsc(c) + '</th>';
                  }).join('') + '</tr></thead><tbody>';
+            var sumAll = 0;
             items.forEach(function (x, i) {
                 var bg = i % 2 ? '#f7fbff' : 'white';
-                h += '<tr>' + ceLogRow(x).map(function (v) {
+                if (x.totalCost != null) sumAll += Number(x.totalCost);
+                h += '<tr>' + ceLogRow(x).map(function (v, ci) {
+                    var mid = CE_LOG_MID.indexOf(ci) >= 0;
+                    var money = (ci === CE_LOG_MONEY);
+                    var txt = money ? ceMoney(v) : String(v === null || v === undefined ? '' : v);
+                    // รายการที่รวมไว้ก่อนมีการเก็บค่าใช้จ่าย/สิทธิ จะว่าง ใส่ขีดให้รู้ว่าไม่มีข้อมูล
+                    var none = (txt === '' && ci >= 5 && ci <= 7);
                     return '<td style="padding:7px 10px; border-bottom:1px solid #e9f3fb;' +
-                           ' background:' + bg + ';">' + ceEsc(v) + '</td>';
+                           ' background:' + bg + ';' +
+                           (mid ? ' text-align:center;' : '') +
+                           (money ? ' text-align:right; font-weight:700; color:#2e7d32;' : '') +
+                           (ci === 6 ? ' white-space:normal; min-width:240px;' : '') +
+                           (ci === 5 ? ' white-space:normal; min-width:180px;' : '') +
+                           (none ? ' color:#b0bec5; text-align:center; font-weight:400;' : '') +
+                           '">' + (none ? '—' : ceEsc(txt)) + '</td>';
                 }).join('') + '</tr>';
             });
-            h += '</tbody></table></div>';
+            h += '</tbody></table></div>' +
+                 '<div style="margin-top:10px; font-size:13px; color:#37474f;">' +
+                 'ค่าใช้จ่ายรวมทุกรายการในช่วงนี้ <b style="color:#2e7d32; font-size:15px;">' +
+                 ceMoney(sumAll) + '</b> บาท</div>';
             area.innerHTML = h;
         }
 
@@ -796,14 +821,36 @@
             }
             ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: NC - 1 } },
                              { s: { r: 1, c: 0 }, e: { r: 1, c: NC - 1 } }];
-            items.forEach(function (_, ri) {
+            var sumAll = 0;
+            items.forEach(function (it, ri) {
+                if (it.totalCost != null) sumAll += Number(it.totalCost);
                 for (var c2 = 0; c2 < NC; c2++) {
-                    cell(4 + ri, c2).s = sty({ fill: (ri % 2 ? 'F5F9FF' : null), border: true,
-                                               h: (c2 === 2 || c2 === 5 || c2 === 6) ? 'center' : null });
+                    var st = sty({ fill: (ri % 2 ? 'F5F9FF' : null), border: true,
+                                   h: (CE_LOG_MID.indexOf(c2) >= 0) ? 'center'
+                                      : (c2 === CE_LOG_MONEY ? 'right' : null) });
+                    var cl = cell(4 + ri, c2);
+                    // ช่องเงินให้เป็นตัวเลขจริง งานบัญชีจะได้เอาไปบวกต่อได้
+                    if (c2 === CE_LOG_MONEY && typeof cl.v === 'number') {
+                        cl.t = 'n'; cl.z = '#,##0.00';
+                        st.font.bold = true;
+                    }
+                    cl.s = st;
                 }
             });
-            ws['!cols'] = [{ wch: 16 }, { wch: 12 }, { wch: 11 }, { wch: 20 },
-                           { wch: 34 }, { wch: 10 }, { wch: 10 }, { wch: 16 }, { wch: 20 }];
+            // แถวสรุปยอดรวมท้ายตาราง
+            var rSum = 4 + items.length;
+            cell(rSum, CE_LOG_MONEY - 1).v = 'รวมทั้งสิ้น';
+            cell(rSum, CE_LOG_MONEY).v = Number(sumAll.toFixed(2));
+            cell(rSum, CE_LOG_MONEY).t = 'n';
+            cell(rSum, CE_LOG_MONEY).z = '#,##0.00';
+            for (var cs = 0; cs < NC; cs++) {
+                cell(rSum, cs).s = sty({ bold: true, fill: 'E8F5E9', border: true,
+                                         h: (cs >= CE_LOG_MONEY - 1) ? 'right' : null });
+            }
+            ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rSum, c: NC - 1 } });
+            ws['!cols'] = [{ wch: 16 }, { wch: 12 }, { wch: 11 }, { wch: 20 }, { wch: 34 },
+                           { wch: 28 }, { wch: 40 }, { wch: 15 },
+                           { wch: 10 }, { wch: 10 }, { wch: 16 }, { wch: 20 }];
             ws['!rows'] = [{ hpt: 28 }, { hpt: 20 }, { hpt: 8 }, { hpt: 24 }];
             ws['!autofilter'] = { ref: XLSX.utils.encode_range({
                 s: { r: 3, c: 0 }, e: { r: 3 + items.length, c: NC - 1 } }) };
@@ -855,7 +902,8 @@
             var el = document.getElementById('ce-pt-summary');
             if (!el) return;
             if (!all) { el.textContent = 'ไม่พบสิทธิในช่วงวันที่นี้'; return; }
-            if (!sel.length) { el.textContent = 'ยังไม่ได้เลือกสิทธิ'; return; }
+            // ไม่ติ๊กอะไรเลย = เอาทุกสิทธิ แต่ยังยกเว้นสิทธิตามเงื่อนไขงานอยู่
+            if (!sel.length) { el.textContent = 'ทุกสิทธิ (ยกเว้นสิทธิที่ระบบยกเว้นไว้)'; return; }
             if (sel.length === all) { el.textContent = 'ทุกสิทธิ (' + all + ')'; return; }
             var names = [].slice.call(document.querySelectorAll('#ce-pt-list input[type=checkbox]'))
                 .filter(function (x) { return x.checked; })
@@ -878,15 +926,13 @@
 
         async function cePtSave() {
             var sel = cePtSelected();
-            if (!sel.length) {
-                await ceDialog('<p>ยังไม่ได้เลือกสิทธิสักอัน<br>เลือกอย่างน้อย 1 สิทธิก่อนจำค่า</p>',
-                               { title: 'จำค่าไม่ได้' });
-                return;
-            }
             try { localStorage.setItem(cePtKey(), JSON.stringify(sel)); }
             catch (e) { }
-            await ceDialog('<p>จำสิทธิที่เลือกไว้แล้ว (' + sel.length + ' สิทธิ)<br>' +
-                           'ครั้งต่อไปที่เข้าด้วยผู้ใช้เดิมจะตั้งค่าให้อัตโนมัติ</p>',
+            // ไม่ติ๊กอะไรเลยก็จำได้ หมายถึงให้เอาทุกสิทธิ
+            await ceDialog('<p>' + (sel.length
+                               ? 'จำสิทธิที่เลือกไว้แล้ว (' + sel.length + ' สิทธิ)'
+                               : 'จำไว้แล้วว่าให้เอา <b>ทุกสิทธิ</b> ไม่เจาะจงสิทธิใด') +
+                           '<br>ครั้งต่อไปที่เข้าด้วยผู้ใช้เดิมจะตั้งค่าให้อัตโนมัติ</p>',
                            { title: 'จำค่าเรียบร้อย' });
         }
 
@@ -1003,6 +1049,83 @@
             });
         }
 
+        // ---------- ถามชื่อผู้รวมทุกครั้งก่อนรวม ----------
+        // เก็บชื่อล่าสุดไว้ในเครื่อง เพราะบางเครื่องเปิดใช้โดยไม่ได้ล็อกอิน
+        // ครั้งถัดไปจะเติมชื่อเดิมให้ กด "ตกลง" ผ่านได้เลย แต่ยังเด้งถามทุกครั้ง
+        // เผื่อเปลี่ยนคนใช้เครื่องเดียวกัน ชื่อในประวัติจะได้ไม่ผิดคน
+        var CE_BY_KEY = 'preexMergeVnBy';
+        function ceByGet() {
+            try { return localStorage.getItem(CE_BY_KEY) || ''; } catch (e) { return ''; }
+        }
+        function ceBySet(v) {
+            try { localStorage.setItem(CE_BY_KEY, v); } catch (e) { }
+        }
+
+        function ceAskName() {
+            return new Promise(function (resolve) {
+                var old = document.getElementById('ce-ask');
+                if (old) old.remove();
+                var def = ceByGet() || ceUser();
+                var w = document.createElement('div');
+                w.id = 'ce-ask';
+                w.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0;' +
+                    ' background:rgba(38,50,56,.45); display:flex; align-items:center;' +
+                    ' justify-content:center; z-index:100000; padding:20px;';
+                w.innerHTML = '<div style="background:#fff; border-radius:14px; max-width:430px;' +
+                    ' width:100%;">' +
+                    '<div style="padding:14px 20px; border-bottom:1px solid #eceff1;' +
+                    ' font-weight:700; color:#2c5c8f;">ชื่อผู้รวม VN</div>' +
+                    '<div style="padding:16px 20px; font-size:13px; color:#37474f;">' +
+                    '<p style="margin:0 0 10px;">ชื่อนี้จะถูกบันทึกไว้ในประวัติการรวม ' +
+                    'เพื่อให้งานบัญชีตรวจสอบย้อนหลังได้ว่าใครเป็นคนรวม</p>' +
+                    '<input type="text" id="ce-ask-input" maxlength="100" ' +
+                    'placeholder="เช่น ชื่อ-นามสกุล หรือชื่อผู้ใช้" ' +
+                    'value="' + ceEsc(def) + '" ' +
+                    'style="width:100%; padding:10px 12px; border:2px solid #e9f3fb;' +
+                    ' border-radius:8px; font-size:14px; font-family:inherit; box-sizing:border-box;">' +
+                    '<div id="ce-ask-err" style="display:none; margin-top:8px; color:#c62828;' +
+                    ' font-size:12px;">กรุณากรอกชื่อผู้รวมก่อน</div></div>' +
+                    '<div style="padding:12px 20px; border-top:1px solid #eceff1; display:flex;' +
+                    ' gap:10px; justify-content:flex-end;">' +
+                    '<button data-a="c" style="padding:8px 18px; border:1px solid #b0bec5;' +
+                    ' background:#fff; color:#455a64; border-radius:8px; font-size:13px;' +
+                    ' font-weight:600; cursor:pointer;">ยกเลิก</button>' +
+                    '<button data-a="o" style="padding:8px 22px; background:#2c5c8f; color:#fff;' +
+                    ' border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;">ตกลง</button>' +
+                    '</div></div>';
+                function close(v) {
+                    document.removeEventListener('keydown', onKey, true);
+                    w.remove();
+                    resolve(v);
+                }
+                function submit() {
+                    var el = w.querySelector('#ce-ask-input');
+                    var v = String(el.value || '').trim().slice(0, 100);
+                    if (!v) {
+                        w.querySelector('#ce-ask-err').style.display = 'block';
+                        el.focus();
+                        return;
+                    }
+                    ceBySet(v);
+                    close(v);
+                }
+                function onKey(e) {
+                    if (e.key === 'Enter') { e.preventDefault(); submit(); }
+                    else if (e.key === 'Escape') { e.preventDefault(); close(null); }
+                }
+                w.addEventListener('click', function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'o') submit();
+                    else if (a === 'c') close(null);
+                });
+                document.addEventListener('keydown', onKey, true);
+                document.body.appendChild(w);
+                var inp = w.querySelector('#ce-ask-input');
+                inp.focus();
+                inp.select();
+            });
+        }
+
         // ---------- กดปุ่มรวม: ขอแผนมาแสดงก่อน แล้วค่อยยืนยัน ----------
         async function ceMergeSelected() {
             var idx = Object.keys(window.ceSel || {});
@@ -1011,13 +1134,17 @@
                                { title: 'แจ้งเตือน' });
                 return;
             }
+            // ถามชื่อผู้รวมก่อนเสมอ กดยกเลิกคือไม่ทำอะไรเลย
+            var mergedBy = await ceAskName();
+            if (!mergedBy) return;
+
             var picked = idx.map(function (i) { return window.ceGroups[i]; });
             var cfg = getDatabaseConfig();
             var base = cfg.apiUrl ? cfg.apiUrl.replace(/\/$/, '') : window.location.origin;
             var body = {
                 host: cfg.host, port: cfg.port, database: cfg.database,
                 user: cfg.user, password: cfg.password, type: cfg.type,
-                mergedBy: ceUser(),
+                mergedBy: mergedBy,
                 hipdata: cePtSelected(),
                 groups: picked.map(function (g) { return { hn: g.hn, vstdate: g.vstdate }; })
             };
